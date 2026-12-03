@@ -41,11 +41,17 @@ committed as one history step when you release the mouse.
 Pick a color from the row of swatches below the image (each labelled with its
 palette index).
 
-The toolbar above the image has quick transforms: **flip** it
-horizontally or vertically, **rotate** it, **nudge** it in any direction,
-and **copy/paste** it. Copy and paste work between any two images in the
-session, and they keep the palette indices intact, so a tile copied from
-one asset still looks right in another even if the colors differ.
+The toolbar above the image is organized in labelled groups — **Tools**,
+**Select**, **History**, **Transform**, **Image**, **File** — and wraps onto
+extra rows when the window is narrow (the rows always stay above the canvas,
+never over it). The **Transform** group flips the image horizontally or
+vertically, rotates it, and nudges it in any direction; the **Image** group
+copies/pastes the whole image. Copy and paste work between any two images in
+the session, and they keep the palette indices intact, so a tile copied from
+one asset still looks right in another even if the colors differ. The
+**File** group has **import** (load a PNG/image file: it is scaled to the
+image size and every pixel is snapped to the nearest palette color) and
+**export** (download the current image as a PNG at native resolution).
 
 ### Editing palettes
 

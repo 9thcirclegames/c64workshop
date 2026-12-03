@@ -334,3 +334,20 @@ npm test: 1127 passing / 0 failing.
   .bin + source and adds `//#resource "<name>.bin"` to the main file.
 
 npm test: 1142 passing / 0 failing.
+
+## Sprite editor toolbar: labeled groups, no canvas overlap, import/export buttons
+
+- `Toolbar.label()` (src/ide/toolbar.ts) adds a small text label inside a
+  button group; the pixel-editor toolbar now reads Tools | Select | History |
+  Transform | Image | File instead of one long row.
+- Layout hardening (css/ui.css): `div.asset_editor > * { flex-shrink: 0 }` and
+  the toolbar spans the full width (`align-self: stretch; width: 100%`), so
+  when the bar wraps on a narrow window its rows can never be squeezed or
+  painted over the drawing canvas. `div.asset_editor`/`div.asset_dual` got
+  `min-width: 0`/`max-width: 100%` so the column shrinks with the window.
+- New **File** group in the pixel editor with visible buttons (previously only
+  reachable indirectly): Import image (PNG file picker; scaled nearest-neighbor
+  to the image size, each pixel snapped to the nearest palette color, art-bit
+  columns untouched, committed as one history step) and Export PNG (native
+  resolution, real palette colors, named image_NN.png per thumbnail).
+  file-saver is lazy-required so Node tests importing pixeleditor don't crash.

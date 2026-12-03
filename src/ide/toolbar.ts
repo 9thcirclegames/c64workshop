@@ -73,6 +73,12 @@ export class Toolbar {
     newGroup() {
       return this.grp = $(document.createElement("span")).addClass("btn_group").appendTo(this.span).hide();
     }
+    // small text label inside the current group (e.g. to name a cluster of buttons)
+    label(text: string) {
+      const el = $(document.createElement("span")).addClass("btn_label").text(text);
+      this.grp.append(el).show();
+      return el;
+    }
     add(key:string, alttext:string, icon:string, fn:(e,combo) => void, disabledReason?:string) {
       var btn = null;
       const isDisabled = Boolean(disabledReason) || !fn;

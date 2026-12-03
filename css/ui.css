@@ -338,6 +338,9 @@ div.memdump {
 }
 .btn_label {
   color: #ccc;
+  margin: 0 4px; /* [c64lp] spacing for group labels in the pixel-editor toolbar */
+  font-size: 0.85em;
+  white-space: nowrap;
 }
 .btn_active {
   color: #33cc33 !important;
@@ -991,6 +994,7 @@ div.asset_dual {
   display: flex;
   align-items: flex-start;
   flex-wrap: wrap;
+  min-width: 0; /* [c64lp] let the editor column shrink with the window */
 }
 div.asset_dual table {
   border-spacing: 10px;
@@ -1004,6 +1008,18 @@ div.asset_editor {
   display:flex;
   flex-direction:column;
   align-items:center;
+  max-width:100%;
+  min-width:0;
+}
+/* [c64lp] children keep their full height and the toolbar spans the full
+   width, so when the bar wraps onto extra rows in a narrow window its buttons
+   can never be squeezed or painted over the drawing canvas below */
+div.asset_editor > * {
+  flex-shrink:0;
+}
+div.asset_editor > .btn_toolbar {
+  align-self:stretch;
+  width:100%;
 }
 div.asset_toolbar {
   padding:8px;

@@ -4,6 +4,13 @@ import { Toolbar } from "./toolbar";
 import { floodFillPixels, shapePixels, PaintTool } from "./painttools"; // [c64lp] paint tools
 import { ProjectWindows } from "./windows";
 
+// Lazy require: file-saver touches browser globals at call time; importing this
+// module in Node-based tests must not crash (same pattern as mousetrap in
+// asseteditor.ts).
+function getSaveAs(): (blob: Blob, name?: string) => void {
+  return require('file-saver').saveAs;
+}
+
 export type UintArray = number[] | Uint8Array | Uint16Array | Uint32Array; //{[i:number]:number};
 
 const MAX_SIZE_X = 800;
@@ -1768,7 +1775,8 @@ export class CharmapEditor extends PixNode {
         MAX_SIZE_X / (viewer.displayWidth * aspect),
         MAX_SIZE_Y / this.fmt.h);
       const xscale = yscale * aspect;
-      this.createEditor(aeditor, viewer, xscale, yscale);
+      const im = this.createEditor(aeditor, viewer, xscale, yscale);
+      im.exportName = 'image_' + hex(index, 2); // [c64lp] PNG export file name
       this.context.setCurrentEditor(aeditor, $(viewer.canvas), this);
       this.rgbimgs[index] = viewer.rgbdata;
     });
@@ -2001,6 +2009,7 @@ class PixEditor extends Viewer {
   palbtns: JQuery[];
   palbtnspan: JQuery;
   aeditor: JQuery;
+  exportName: string; // [c64lp] base name for the PNG export button
   offscreen: Map<string, number> = new Map();
 
   getPositionFromEvent(e): { x: number, y: number } {
@@ -2276,7 +2285,9 @@ class PixEditor extends Viewer {
 
   createToolbarButtons(parent: HTMLElement) {
     var toolbar = new Toolbar(parent, parent); // scope key bindings to the pixel editor
-    // [c64lp] paint tools (see painttools.ts)
+    // [c64lp] paint tools (see painttools.ts), grouped under visible labels so the
+    // bar stays readable when it wraps onto multiple rows in a narrow window
+    toolbar.label('Tools');
     const tools: [PaintTool, string, string][] = [
       ['pencil', 'Pencil — drag to paint, click a same-color pixel to erase', 'glyphicon-pencil'],
       ['line', 'Line — drag from start to end', 'glyphicon-minus'],
@@ -2295,15 +2306,18 @@ class PixEditor extends Viewer {
     this.toolBtns['pencil'].addClass('active');
     toolbar.newGroup();
     // [c64lp] selection clipboard (region copy/cut/paste)
+    toolbar.label('Select');
     toolbar.add(null, 'Copy selection', 'glyphicon-copy', this.copySelection.bind(this));
     toolbar.add(null, 'Cut selection', 'glyphicon-scissors', this.cutSelection.bind(this));
     toolbar.add(null, 'Paste selection', 'glyphicon-paste', this.pasteSelection.bind(this));
     toolbar.newGroup();
     // [c64lp] asset history buttons (mod+z / mod+shift+z also work globally)
+    toolbar.label('History');
     const ctx: EditorContext | null = (this.left as any)?.context ?? null;
     if (ctx && ctx.undo) toolbar.add('mod+z', 'Undo', 'glyphicon-arrow-left', () => ctx.undo!());
     if (ctx && ctx.redo) toolbar.add('mod+shift+z', 'Redo', 'glyphicon-arrow-right', () => ctx.redo!());
     toolbar.newGroup();
+    toolbar.label('Transform');
     toolbar.add('ctrl+shift+h', 'Flip X', 'glyphicon-resize-horizontal', this.flipX.bind(this));
     toolbar.add('ctrl+shift+v', 'Flip Y', 'glyphicon-resize-vertical', this.flipY.bind(this));
     toolbar.add('ctrl+shift+9', 'Rotate', 'glyphicon-repeat', this.rotate90.bind(this));
@@ -2312,9 +2326,77 @@ class PixEditor extends Viewer {
     toolbar.add('ctrl+shift+up', 'Move Up', 'glyphicon-arrow-up', this.translate.bind(this, 0, 1));
     toolbar.add('ctrl+shift+down', 'Move Down', 'glyphicon-arrow-down', this.translate.bind(this, 0, -1));
     toolbar.newGroup();
+    toolbar.label('Image');
     toolbar.add(null, 'Copy Image', 'glyphicon-copy', this.copyImage.bind(this));
     toolbar.add(null, 'Paste Image', 'glyphicon-paste', this.pasteImage.bind(this));
+    toolbar.newGroup();
+    // [c64lp] file import/export as toolbar buttons, not only via file menus
+    toolbar.label('File');
+    toolbar.add(null, 'Import image from file (PNG)… — scaled to fit, colors snapped to the palette', 'glyphicon-import', () => this.importImageFile());
+    toolbar.add(null, 'Export image as PNG (native resolution)', 'glyphicon-export', () => this.exportPng());
     // TODO: destroy toolbar?
+  }
+
+  // [c64lp] download the current image as a PNG at native resolution, using the
+  // real palette colors (art-bit columns are not faded like on screen)
+  exportPng() {
+    var c = document.createElement('canvas');
+    c.width = this.width;
+    c.height = this.height;
+    var ctx = c.getContext('2d');
+    if (!ctx) return;
+    ctx.putImageData(this.imagedata, 0, 0);
+    var name = (this.exportName || 'image') + '.png';
+    c.toBlob((blob) => {
+      if (blob) getSaveAs()(blob, name);
+    }, 'image/png');
+  }
+
+  // [c64lp] open a file picker and import the chosen image onto the canvas
+  importImageFile() {
+    var input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.onchange = () => {
+      var f = input.files && input.files[0];
+      if (f) this.importImageFileData(f);
+    };
+    input.click();
+  }
+
+  // [c64lp] draw the image scaled to the canvas, snap every pixel to the nearest
+  // palette color, and commit it as one history step (art-bit columns untouched)
+  importImageFileData(file: File) {
+    var img = new Image();
+    var url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      var c = document.createElement('canvas');
+      c.width = this.width;
+      c.height = this.height;
+      var ctx = c.getContext('2d');
+      if (!ctx) return;
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(img, 0, 0, this.width, this.height);
+      var data = ctx.getImageData(0, 0, this.width, this.height).data;
+      var pal = this.palette;
+      for (var i = 0; i < this.width * this.height; i++) {
+        if (this.isArtPixel(i % this.width)) continue;
+        var a = data[i * 4 + 3];
+        if (a < 128) { this.rgbdata[i] = pal[0]; continue; }
+        var r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
+        var best = 0, bestd = Infinity;
+        for (var p = 0; p < pal.length; p++) {
+          var pc = pal[p];
+          var dr = r - ((pc >> 16) & 0xff), dg = g - ((pc >> 8) & 0xff), db = b - (pc & 0xff);
+          var d = dr * dr + dg * dg + db * db;
+          if (d < bestd) { bestd = d; best = p; }
+        }
+        this.rgbdata[i] = pal[best];
+      }
+      this.commit();
+    };
+    img.src = url;
   }
 
   // returns the image with art-bit columns removed, like remapPixels() operates on
