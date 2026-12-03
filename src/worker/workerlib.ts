@@ -93,7 +93,9 @@ export function setupNodeEnvironment(rootDir: string = process.cwd()) {
   emglobal.btoa = require('btoa');
   emglobal.atob = require('atob');
   try { emglobal.navigator = emglobal; } catch (e) { /* read-only in newer Node */ }
-  emglobal.ResizeObserver = class { observe() { } };
+  // full no-op surface: CodeMirror's DOMObserver calls disconnect() on destroy,
+  // and a partial mock crashes tests that share the process (mocha --parallel)
+  emglobal.ResizeObserver = class { observe() { } unobserve() { } disconnect() { } };
 
   // XMLHttpRequest shim that reads from the local filesystem
   emglobal.XMLHttpRequest = function () {
