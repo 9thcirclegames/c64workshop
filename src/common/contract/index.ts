@@ -116,34 +116,6 @@ const SidV2ExtensionSchema = new Parser()
   .uint8('secondSIDAddress')
   .uint8('thirdSIDAddress');
 
-const SpdV1HeaderSchema = new Parser()
-  .endianness('little')
-  .string('magic', { length: 3 })
-  .uint8('version')
-  .uint8('rawSpriteCount')
-  .uint8('rawAnimationCount')
-  .uint8('backgroundColor')
-  .uint8('multicolor1')
-  .uint8('multicolor2');
-
-const SpdV2HeaderSchema = new Parser()
-  .endianness('little')
-  .string('magic', { length: 3 })
-  .uint8('version')
-  .uint8('flags')
-  .uint16('spriteCount')
-  .uint16('tileCount')
-  .uint8('animationCount')
-  .uint8('backgroundColor')
-  .uint8('multicolor1')
-  .uint8('multicolor2');
-
-const SpdLegacyHeaderSchema = new Parser()
-  .endianness('little')
-  .uint8('backgroundColor')
-  .uint8('multicolor1')
-  .uint8('multicolor2');
-
 const CtmHeaderSchema = new Parser()
   .endianness('little')
   .string('magic', { length: 3 })
@@ -789,123 +761,194 @@ export function validateD64(bytes: Uint8Array): ValidationResult<D64DiskInfo> {
 }
 
 ////////////////////////////////////////////////////////////////////////
-// 5. .spd — SpritePad sprite data (via binary-parser)
+// 5. .spd — SpritePad / SpritePad Pro sprite data (v1-v5 + legacy free format)
+//
+// Layout (community reconstruction, cross-checked against vs64's rclib and
+// real SpritePad files):
+//   legacy "free" (.spr-style, no magic): [bg][mc1][mc2] then N blocks of 64
+//     bytes (63 data + 1 flags), N = (size-3)/64
+//   v1:  "SPD" 01 [sprites-1] [anims-1] [bg] [mc1] [mc2]          -> data @9
+//   v2:  "SPD" 02 [flags] sprites:u16 tiles:u16 anims:u16 tileW tileH
+//        [bg] [mc1] [mc2]                                          -> data @16
+//   v3:  like v2 but anims are u8 stored as count-1 (sprAnims@9, tileAnims@10)
+//   v4/v5: like v3 + spriteOverlayDist:u16 @16, tileOverlayDist:u16 @18
+//        -> data @20
+//   each sprite/tile block: 63 data bytes + 1 flags byte
+//     (low nibble = color, 0x80 multicolor, 0x40 double-Y, 0x20 double-X,
+//      0x10 overlay)
+//   after sprites (and tiles in v2+): animation records, best-effort:
+//     per animation: u8 frameCount, frameCount x u8 spriteIndex, u8 speed
+
+export interface SpdSprite {
+  /** 63 data bytes (the VIC-II reads 63; byte 64 is the flags byte) */
+  data: Uint8Array;
+  color: number;          // 0..15
+  multicolor: boolean;
+  doubleX: boolean;
+  doubleY: boolean;
+  overlay: boolean;
+  flags: number;
+}
+
+export interface SpdAnimation {
+  frames: number[];       // sprite indices
+  speed: number;          // delay byte, 0 when absent
+}
 
 export interface SpdInfo {
   format: 'spd-header' | 'spd-legacy';
-  version: number;
+  version: number;               // 0 = legacy free version
+  contentFlags: number;
   spriteCount: number;
   tileCount: number;
-  animationCount: number;
+  animationCount: number;        // sprite animations
+  tileAnimationCount: number;
+  tileWidth: number;
+  tileHeight: number;
   backgroundColor: number;
   multicolor1: number;
   multicolor2: number;
+  spriteOverlayDistance: number; // v4+
+  tileOverlayDistance: number;   // v4+
   spriteDataOffset: number;
+  sprites: SpdSprite[];
+  tiles: SpdSprite[];
+  animations: SpdAnimation[];    // best-effort parse of the trailer
+  trailer: Uint8Array;           // raw bytes after sprite/tile data
+}
+
+function parseSpdBlock(bytes: Uint8Array, off: number): SpdSprite {
+  const flags = bytes[off + 63];
+  return {
+    data: bytes.slice(off, off + 63),
+    color: flags & 0x0f,
+    multicolor: (flags & 0x80) !== 0,
+    doubleY: (flags & 0x40) !== 0,
+    doubleX: (flags & 0x20) !== 0,
+    overlay: (flags & 0x10) !== 0,
+    flags,
+  };
+}
+
+function checkColor(v: number, what: string): number {
+  if (v > 15) throw new Error(`SPD: ${what} must be in range 0..15, got ${v}`);
+  return v & 0x0f;
 }
 
 export function parseSpd(bytes: Uint8Array): SpdInfo {
   assertUint8Array(bytes, 'SPD');
-  if (bytes.length >= 4 && bytes[0] === 0x53 && bytes[1] === 0x50 && bytes[2] === 0x44) {
-    const version = bytes[3];
-    if (version < 1 || version > 5) {
-      throw new Error(`SPD: unsupported header version ${version}`);
-    }
-    if (version === 1) {
-      if (bytes.length < 9) {
-        throw new Error('SPD: v1 header truncated');
-      }
-      const hdr = SpdV1HeaderSchema.parse(bytes.subarray(0, 9)) as {
-        version: number;
-        rawSpriteCount: number;
-        rawAnimationCount: number;
-        backgroundColor: number;
-        multicolor1: number;
-        multicolor2: number;
-      };
-      const spriteCount = hdr.rawSpriteCount + 1;
-      const animationCount = hdr.rawAnimationCount + 1;
-      if (hdr.backgroundColor > 15 || hdr.multicolor1 > 15 || hdr.multicolor2 > 15) {
-        throw new Error('SPD: color values must be in range 0..15');
-      }
-      const spriteDataOffset = 9;
-      if (bytes.length < spriteDataOffset + spriteCount * 64) {
-        throw new Error(
-          `SPD: truncated sprite data (expected at least ${spriteDataOffset + spriteCount * 64} bytes, got ${bytes.length})`
-        );
-      }
-      return {
-        format: 'spd-header',
-        version: hdr.version,
-        spriteCount,
-        tileCount: 0,
-        animationCount,
-        backgroundColor: hdr.backgroundColor,
-        multicolor1: hdr.multicolor1,
-        multicolor2: hdr.multicolor2,
-        spriteDataOffset,
-      };
-    }
+  const u16 = (o: number) => bytes[o] | (bytes[o + 1] << 8);
 
-    if (bytes.length < 13) {
-      throw new Error(`SPD: v${version} header truncated`);
+  // ---- legacy free version: no "SPD" magic
+  if (!(bytes.length >= 3 && bytes[0] === 0x53 && bytes[1] === 0x50 && bytes[2] === 0x44)) {
+    if (bytes.length < 67 || (bytes.length - 3) % 64 !== 0) {
+      throw new Error('SPD: file is neither a valid "SPD" header file nor a 3+64*N legacy SpritePad file');
     }
-    const hdr = SpdV2HeaderSchema.parse(bytes.subarray(0, 13)) as {
-      version: number;
-      spriteCount: number;
-      tileCount: number;
-      animationCount: number;
-      backgroundColor: number;
-      multicolor1: number;
-      multicolor2: number;
-    };
-    if (hdr.spriteCount < 1) {
-      throw new Error('SPD: spriteCount must be >= 1');
-    }
-    if (hdr.backgroundColor > 15 || hdr.multicolor1 > 15 || hdr.multicolor2 > 15) {
-      throw new Error('SPD: color values must be in range 0..15');
-    }
-    const spriteDataOffset = 13;
-    if (bytes.length < spriteDataOffset + hdr.spriteCount * 64) {
-      throw new Error(
-        `SPD: truncated sprite payload (expected at least ${spriteDataOffset + hdr.spriteCount * 64} bytes, got ${bytes.length})`
-      );
-    }
+    const backgroundColor = checkColor(bytes[0], 'legacy backgroundColor');
+    const multicolor1 = checkColor(bytes[1], 'legacy multicolor1');
+    const multicolor2 = checkColor(bytes[2], 'legacy multicolor2');
+    const sprites: SpdSprite[] = [];
+    for (let off = 3; off + 64 <= bytes.length; off += 64) sprites.push(parseSpdBlock(bytes, off));
     return {
-      format: 'spd-header',
-      version: hdr.version,
-      spriteCount: hdr.spriteCount,
-      tileCount: hdr.tileCount,
-      animationCount: hdr.animationCount,
-      backgroundColor: hdr.backgroundColor,
-      multicolor1: hdr.multicolor1,
-      multicolor2: hdr.multicolor2,
-      spriteDataOffset,
+      format: 'spd-legacy', version: 0, contentFlags: 0,
+      spriteCount: sprites.length, tileCount: 0, animationCount: 0, tileAnimationCount: 0,
+      tileWidth: 0, tileHeight: 0,
+      backgroundColor, multicolor1, multicolor2,
+      spriteOverlayDistance: 0, tileOverlayDistance: 0,
+      spriteDataOffset: 3, sprites, tiles: [], animations: [],
+      trailer: new Uint8Array(0),
     };
   }
 
-  if (bytes.length < 67 || (bytes.length - 3) % 64 !== 0) {
-    throw new Error(
-      'SPD: file is neither a valid "SPD" header file nor a 3+64*N legacy SpritePad file'
-    );
+  // ---- SPD header versions 1..5
+  const version = bytes[3];
+  if (version < 1 || version > 5) throw new Error(`SPD: unsupported header version ${version}`);
+  if (bytes.length < 9) throw new Error('SPD: header truncated');
+
+  let contentFlags = 0;
+  let spriteCount: number, tileCount = 0, animationCount = 0, tileAnimationCount = 0;
+  let tileWidth = 0, tileHeight = 0;
+  let bgOff: number, dataOffset: number;
+  let spriteOverlayDistance = 0, tileOverlayDistance = 0;
+
+  if (version === 1) {
+    spriteCount = bytes[4] + 1;
+    animationCount = bytes[5] + 1;
+    bgOff = 6;
+    dataOffset = 9;
+  } else {
+    if (bytes.length < 16) throw new Error(`SPD: v${version} header truncated`);
+    contentFlags = bytes[4];
+    spriteCount = u16(5);
+    tileCount = u16(7);
+    if (version === 2) {
+      animationCount = u16(9);
+      tileWidth = bytes[11];
+      tileHeight = bytes[12];
+    } else {
+      animationCount = bytes[9] + 1;
+      tileAnimationCount = bytes[10] + 1;
+      tileWidth = bytes[11];
+      tileHeight = bytes[12];
+    }
+    bgOff = 13;
+    if (version >= 4) {
+      if (bytes.length < 20) throw new Error(`SPD: v${version} header truncated`);
+      spriteOverlayDistance = u16(16);
+      tileOverlayDistance = u16(18);
+      dataOffset = 20;
+    } else {
+      dataOffset = 16;
+    }
   }
-  const legacy = SpdLegacyHeaderSchema.parse(bytes.subarray(0, 3)) as {
-    backgroundColor: number;
-    multicolor1: number;
-    multicolor2: number;
-  };
-  if (legacy.backgroundColor > 15 || legacy.multicolor1 > 15 || legacy.multicolor2 > 15) {
-    throw new Error('SPD: legacy color header values must be in range 0..15');
+  if (spriteCount < 1 && version >= 2) throw new Error('SPD: spriteCount must be >= 1');
+
+  const backgroundColor = checkColor(bytes[bgOff], 'backgroundColor');
+  const multicolor1 = checkColor(bytes[bgOff + 1], 'multicolor1');
+  const multicolor2 = checkColor(bytes[bgOff + 2], 'multicolor2');
+
+  // ---- sprite blocks (63 data + 1 flags each)
+  const sprites: SpdSprite[] = [];
+  let off = dataOffset;
+  for (let i = 0; i < spriteCount; i++) {
+    if (off + 64 > bytes.length) {
+      throw new Error(`SPD: truncated sprite payload (expected at least ${dataOffset + spriteCount * 64} bytes, got ${bytes.length})`);
+    }
+    sprites.push(parseSpdBlock(bytes, off));
+    off += 64;
   }
+
+  // ---- tile blocks (v2+)
+  const tiles: SpdSprite[] = [];
+  if (version >= 2) {
+    for (let i = 0; i < tileCount; i++) {
+      if (off + 64 > bytes.length) throw new Error('SPD: truncated tile payload');
+      tiles.push(parseSpdBlock(bytes, off));
+      off += 64;
+    }
+  }
+
+  // ---- animation trailer, best-effort: u8 count, count x u8 frames, u8 speed
+  const animations: SpdAnimation[] = [];
+  const animTotal = version === 1 ? animationCount : animationCount;
+  let p = off;
+  for (let i = 0; i < animTotal && p < bytes.length; i++) {
+    const n = bytes[p++];
+    if (p + n > bytes.length) break;
+    const frames: number[] = [];
+    for (let f = 0; f < n; f++) frames.push(bytes[p++]);
+    const speed = p < bytes.length ? bytes[p++] : 0;
+    animations.push({ frames, speed });
+  }
+
   return {
-    format: 'spd-legacy',
-    version: 0,
-    spriteCount: (bytes.length - 3) / 64,
-    tileCount: 0,
-    animationCount: 0,
-    backgroundColor: legacy.backgroundColor,
-    multicolor1: legacy.multicolor1,
-    multicolor2: legacy.multicolor2,
-    spriteDataOffset: 3,
+    format: 'spd-header', version, contentFlags,
+    spriteCount, tileCount, animationCount, tileAnimationCount,
+    tileWidth, tileHeight,
+    backgroundColor, multicolor1, multicolor2,
+    spriteOverlayDistance, tileOverlayDistance,
+    spriteDataOffset: dataOffset, sprites, tiles, animations,
+    trailer: bytes.slice(off),
   };
 }
 

@@ -68,6 +68,7 @@ import { ArtifactsView, downloadArtifactEntry, generateDefaultWorkspaceJson } fr
 import { BottomPanelProblem, BottomPanelView } from "./views/bottompanel";
 import { isMobileDevice, ProjectView } from "./views/baseviews";
 import { AddressHeatMapView, BinaryFileView, BreakpointsView, MemoryMapView, MemoryView, ProbeLogView, ProbeSymbolView, RasterStackMapView, ScanlineIOView, VRAMMemoryView } from "./views/debugviews";
+import { SpdView } from "./views/spdview"; // [c64lp] SpritePad .spd preview/export
 // [c64lp] Wave 2B: C64 panels disaggregated into the Probes menu (c64lp/panels/ui.ts)
 import { C64_PANEL_DEFS, C64PanelContext } from "../../c64lp/panels/ui";
 import { platformHost } from "../../c64lp/panels/host";
@@ -1154,6 +1155,8 @@ export function refreshWindowList() {
     projectWindows.setCreateFunc(id, () => {
       const curData = current_project.getFile(id);
       if (typeof curData === 'string') return loadEditor(id);
+      // [c64lp] SpritePad files get the sprite preview/export view, not the hex dump
+      if (curData instanceof Uint8Array && id.toLowerCase().endsWith('.spd')) return new SpdView(id, curData);
       if (curData instanceof Uint8Array) return new BinaryFileView(id, curData);
     });
     const tip = viewTip(id, current_project.mainPath, isBin);

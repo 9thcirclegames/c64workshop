@@ -30,10 +30,16 @@ it.
 Assets with a width and height show a **grid of thumbnails** — one per
 image. Click the one you want, and a large editor opens beside it.
 
-To paint, just click and drag on the image. Pick a color from the row of
-swatches below it (each labelled with its palette index). Starting a drag
-on a pixel that's already the color you picked will erase instead of
-paint.
+To paint, pick a tool from the toolbar and drag on the image: **pencil**
+(click-drag; starting on a pixel that's already the picked color erases it),
+**line**, **rectangle** (outline or filled), **ellipse/circle**, **diamond**,
+**flood fill** (click a region), **eyedropper** (click a pixel to pick its
+color) and **select** (drag a rectangle, then use the copy/cut/paste buttons
+to move the region). Shapes show a live preview while you drag and are
+committed as one history step when you release the mouse.
+
+Pick a color from the row of swatches below the image (each labelled with its
+palette index).
 
 The toolbar above the image has quick transforms: **flip** it
 horizontally or vertically, **rotate** it, **nudge** it in any direction,
@@ -60,6 +66,19 @@ See [Asset Headers](asset-headers.md) for the header fields.
 
 ### Undo and redo
 
-Use `Ctrl/Cmd+Z` to undo and `Ctrl/Cmd+Shift+Z` to redo your edits. The
-history starts fresh each time you open the Asset Editor, so undo only
-affects the changes you've made in this session.
+Use `Ctrl/Cmd+Z` to undo and `Ctrl/Cmd+Shift+Z` to redo your edits, or the
+undo/redo buttons in the editor toolbar. Each stroke (a drag, a fill, a
+transform, a paste) is one history step. The history starts fresh each time
+you open the Asset Editor, so undo only affects the changes you've made in
+this session.
+
+### SpritePad files
+
+Opening a `.spd` (SpritePad / SpritePad Pro, format v1-v5 and the legacy free
+format) project file shows the **SpritePad viewer** instead of a hex dump:
+every sprite rendered with its own color and hires/multicolor mode, the
+shared background/multicolor colors, and the animation list. From its toolbar
+you can download the raw `.bin` (63 data bytes per sprite), download
+assembler/C source (64tass, ca65, DASM, ACME, XA, CC65/SDCC) with one label
+per sprite, or save both into the workspace and add a `//#resource` line to
+the main file.

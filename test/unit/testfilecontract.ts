@@ -393,29 +393,123 @@ describe('File contract parsers and validators', function () {
     });
   });
 
-  describe('.spd parser & validator (SpritePad)', function () {
-    it('parses both SPD-header v2 files and legacy 3+64*N SpritePad files', function () {
-      const v2 = new Uint8Array(13 + 2 * 64);
-      v2.set([0x53, 0x50, 0x44, 2, 0, 2, 0, 0, 0, 1, 0, 1, 2]);
-      const parsedV2 = parseSpd(v2);
-      assert.strictEqual(parsedV2.format, 'spd-header');
-      assert.strictEqual(parsedV2.version, 2);
-      assert.strictEqual(parsedV2.spriteCount, 2);
+  describe('.spd parser & validator (SpritePad v1-v5 + legacy)', function () {
+    const fixture = (name: string) => new Uint8Array(fs.readFileSync(path.join(__dirname, '../../../test/fixtures/spd', name)));
 
-      const legacy = new Uint8Array(3 + 3 * 64);
-      legacy.set([0, 1, 14]);
-      const parsedLegacy = parseSpd(legacy);
-      assert.strictEqual(parsedLegacy.format, 'spd-legacy');
-      assert.strictEqual(parsedLegacy.spriteCount, 3);
+    // build a synthetic SPD file for the given header version
+    function makeSpd(version: number, spriteCount: number, opts: { tiles?: number, anims?: number, animFrames?: number[] } = {}) {
+      const tiles = opts.tiles ?? 0;
+      const anims = opts.anims ?? 0;
+      const hdr: number[] = [0x53, 0x50, 0x44, version];
+      if (version === 1) {
+        hdr.push(spriteCount - 1, anims - 1, 0x0b, 0x01, 0x06); // bg, mc1, mc2
+      } else {
+        hdr.push(0x00); // content flags
+        const u16 = (v: number) => [v & 0xff, (v >> 8) & 0xff];
+        hdr.push(...u16(spriteCount), ...u16(tiles));
+        if (version === 2) hdr.push(...u16(anims));
+        else hdr.push((anims - 1) & 0xff, 0);
+        hdr.push(8, 8); // tileW, tileH
+        hdr.push(0x0b, 0x01, 0x06);
+        if (version >= 4) hdr.push(0x20, 0x00, 0x20, 0x00); // overlay distances
+      }
+      const body: number[] = [];
+      for (let i = 0; i < spriteCount + tiles; i++) {
+        for (let b = 0; b < 63; b++) body.push((i * 7 + b) & 0xff);
+        body.push(0x80 | 0x20 | (i & 0x0f)); // multicolor + doubleX + color i
+      }
+      // one animation with the given frames
+      if (opts.animFrames) {
+        body.push(opts.animFrames.length, ...opts.animFrames, 4);
+      }
+      return new Uint8Array([...hdr, ...body]);
+    }
+
+    it('parses real v1 files (pacman, Io, Armalyte, Antiriad)', function () {
+      const pacman = parseSpd(fixture('pacman.spd'));
+      assert.strictEqual(pacman.version, 1);
+      assert.strictEqual(pacman.spriteCount, 2);
+      assert.strictEqual(pacman.backgroundColor, 0x0b);
+      assert.strictEqual(pacman.multicolor1, 0x01);
+      assert.strictEqual(pacman.multicolor2, 0x06);
+      assert.strictEqual(pacman.spriteDataOffset, 9);
+      assert.strictEqual(pacman.sprites.length, 2);
+      assert.strictEqual(pacman.sprites[0].data.length, 63);
+      // pacman.spd is 141 = 9 + 2*64 + 4 trailer bytes
+      assert.strictEqual(pacman.trailer.length, 4);
+
+      for (const [name, sprites, anims] of [['Io.spd', 0x67, 0x13], ['Armalyte.spd', 0x7a, 0x11], ['Antiriad.spd', 0xa2, 0x1b]] as const) {
+        const f = parseSpd(fixture(name));
+        assert.strictEqual(f.version, 1, name);
+        assert.strictEqual(f.spriteCount, sprites, name);   // stored as count-1
+        assert.strictEqual(f.animationCount, anims, name);
+        assert.strictEqual(f.sprites.length, sprites, name);
+      }
     });
 
-    it('rejects truncated sprite payloads and out-of-range C64 colors', function () {
-      const truncated = new Uint8Array([0x53, 0x50, 0x44, 2, 0, 2, 0, 0, 0, 1, 0, 1, 2, 0xff]);
+    it('parses v2 (u16 counts, tile dims) and v3 (u8 counts-1) headers', function () {
+      const v2 = parseSpd(makeSpd(2, 3, { tiles: 2, anims: 1, animFrames: [0, 1, 2] }));
+      assert.strictEqual(v2.version, 2);
+      assert.strictEqual(v2.spriteCount, 3);
+      assert.strictEqual(v2.tileCount, 2);
+      assert.strictEqual(v2.animationCount, 1);
+      assert.strictEqual(v2.tileWidth, 8);
+      assert.strictEqual(v2.tileHeight, 8);
+      assert.strictEqual(v2.spriteDataOffset, 16);
+      assert.strictEqual(v2.sprites.length, 3);
+      assert.strictEqual(v2.tiles.length, 2);
+      assert.strictEqual(v2.sprites[1].multicolor, true);
+      assert.strictEqual(v2.sprites[1].doubleX, true);
+      assert.strictEqual(v2.sprites[1].color, 1);
+      assert.deepStrictEqual(v2.animations, [{ frames: [0, 1, 2], speed: 4 }]);
+
+      const v3 = parseSpd(makeSpd(3, 2, { anims: 2, animFrames: [1, 0] }));
+      assert.strictEqual(v3.version, 3);
+      assert.strictEqual(v3.spriteCount, 2);
+      assert.strictEqual(v3.animationCount, 2);
+      assert.strictEqual(v3.spriteDataOffset, 16);
+    });
+
+    it('parses v4/v5 headers with overlay distances', function () {
+      for (const v of [4, 5]) {
+        const f = parseSpd(makeSpd(v, 2, { anims: 1, animFrames: [0] }));
+        assert.strictEqual(f.version, v);
+        assert.strictEqual(f.spriteDataOffset, 20);
+        assert.strictEqual(f.spriteOverlayDistance, 0x20);
+        assert.strictEqual(f.tileOverlayDistance, 0x20);
+        assert.strictEqual(f.sprites.length, 2);
+      }
+    });
+
+    it('parses legacy 3+64*N SpritePad files with per-sprite flags byte', function () {
+      const legacy = new Uint8Array(3 + 3 * 64);
+      legacy.set([0, 1, 14]);
+      legacy[3 + 63] = 0x80 | 5;      // sprite 0: multicolor, color 5
+      legacy[3 + 64 + 63] = 0x10 | 2;  // sprite 1: overlay, color 2
+      const parsedLegacy = parseSpd(legacy);
+      assert.strictEqual(parsedLegacy.format, 'spd-legacy');
+      assert.strictEqual(parsedLegacy.version, 0);
+      assert.strictEqual(parsedLegacy.spriteCount, 3);
+      assert.strictEqual(parsedLegacy.backgroundColor, 0);
+      assert.strictEqual(parsedLegacy.multicolor2, 14);
+      assert.strictEqual(parsedLegacy.sprites[0].multicolor, true);
+      assert.strictEqual(parsedLegacy.sprites[0].color, 5);
+      assert.strictEqual(parsedLegacy.sprites[1].overlay, true);
+    });
+
+    it('rejects unsupported versions, truncated payloads and out-of-range colors', function () {
+      const badVer = makeSpd(2, 1); badVer[3] = 9;
+      assert.strictEqual(validateSpd(badVer).valid, false);
+
+      const truncated = makeSpd(2, 2).slice(0, 16 + 64 + 10);
       assert.strictEqual(validateSpd(truncated).valid, false);
 
-      const badLegacy = new Uint8Array(3 + 64);
-      badLegacy.set([0, 99, 1]);
-      assert.strictEqual(validateSpd(badLegacy).valid, false);
+      const badColor = new Uint8Array(3 + 64);
+      badColor.set([0, 99, 1]);
+      assert.strictEqual(validateSpd(badColor).valid, false);
+
+      const notSpd = new Uint8Array(10);
+      assert.strictEqual(validateSpd(notSpd).valid, false);
     });
   });
 

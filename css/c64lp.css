@@ -51,3 +51,21 @@ body.sidebar-collapsed #sidebar_collapse .glyphicon { transform: rotate(180deg);
 .c64lp-tab:hover { background: #444; }
 .c64lp-tab.selected { background: #8ab4f8; color: #000; border-color: #8ab4f8; }
 .c64lp-debuginfo { margin: 0; padding: 6px; font-size: 11px; line-height: 1.35; white-space: pre-wrap; word-break: break-all; background: var(--panel-bg, #2b2b2b); color: #ddd; border: 1px solid #444; border-radius: 3px; max-height: 60vh; overflow: auto; }
+/* [c64lp] SpritePad (.spd) viewer */
+.spdview { padding: 8px; font-size: 12px; overflow: auto; height: 100%; background: var(--panel-bg, #2b2b2b); }
+.spdview-head { margin-bottom: 8px; }
+.spdview-title { font-weight: bold; margin-bottom: 2px; }
+.spdview-info { color: #9aa; margin-bottom: 4px; }
+.spdview-colors { display: flex; gap: 6px; align-items: center; }
+.spdview-colors-label { color: #9aa; }
+.spdview-swatch { display: inline-block; padding: 1px 6px; border: 1px solid #444; border-radius: 3px; font-size: 10px; color: #fff; text-shadow: 0 1px 1px #000; }
+.spdview-toolbar { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+.spdview-grid { display: flex; flex-wrap: wrap; gap: 10px; }
+.spdview-cell { text-align: center; }
+.spdview-sprite { image-rendering: pixelated; border: 1px solid #444; background: #000; }
+.spdview-sprite.spdview-sel { outline: 2px solid #8ab4f8; }
+.spdview-cap { font-size: 10px; color: #aaa; display: flex; gap: 4px; align-items: center; justify-content: center; margin-top: 2px; }
+.spdview-anims { margin-top: 10px; }
+.spdview-anim { cursor: pointer; padding: 2px 4px; border-radius: 3px; }
+.spdview-anim:hover { background: #333; }
+.spdview-error { color: #f66; padding: 8px; }

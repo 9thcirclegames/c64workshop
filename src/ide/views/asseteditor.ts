@@ -30,6 +30,10 @@ export class AssetEditorView implements ProjectView, pixed.EditorContext {
     return div;
   }
 
+  // [c64lp] EditorContext hooks: toolbar undo/redo buttons in the pixel editor
+  undo() { projectWindows.undoStep(); }
+  redo() { projectWindows.redoStep(); }
+
   // chips for the global asset undo/redo (bound via mousetrap in setVisible)
   getShortcuts(): Shortcut[] {
     return [

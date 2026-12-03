@@ -305,3 +305,32 @@ and the README compiler link. The generic wasm-existence check in
 `toolchainProvidesTool()` stays (protects any tool whose binary is absent).
 
 npm test: 1127 passing / 0 failing.
+
+## Sprite editor improvements (paint tools + history + SpritePad .spd)
+
+- **Paint tools** (`src/ide/painttools.ts`, pure + tested): pencil (existing),
+  line, rectangle outline/filled, ellipse/circle, diamond, flood fill,
+  eyedropper, rectangular select with region copy/cut/paste. Wired into
+  `PixEditor` (`src/ide/pixeleditor.ts`): shape tools get a live
+  snapshot-restore preview while dragging and commit as ONE history step on
+  mouseup; art-bit columns are never touched by shapes/fill/selection.
+- **History**: undo/redo buttons added to the pixel-editor toolbar (in addition
+  to the global mod+z / mod+shift+z), wired via new optional
+  `EditorContext.undo/redo` implemented by `AssetEditorView`
+  (projectWindows.undoStep/redoStep).
+- **SpritePad import**: `parseSpd` in `src/common/contract` rewritten to the
+  full v1-v5 + legacy layout (cross-checked vs vs64 rclib + real files):
+  v1 9-byte header, v2 16-byte (u16 counts + tile dims), v3 u8 counts-1,
+  v4/v5 + overlay distances, per-sprite flags byte (color/mc/2X/2Y/overlay),
+  best-effort animation trailer. Tests per version + real fixtures
+  (test/fixtures/spd: pacman, Io, Armalyte, Antiriad).
+- **c64lp/spd.ts**: sprite->RGBA pixels via the shared 2B.3 `decodeSprite`,
+  `.bin` export (63B/sprite), assembler/C export (64tass/ca65/dasm/acme/xa/
+  cc65) with per-sprite labels + combined 64B blocks. Tested (testc64spd).
+- **IDE**: opening a `.spd` project file shows `SpdView`
+  (`src/ide/views/spdview.ts`): header info + color swatches, sprite grid
+  rendered with per-sprite color/mode, animation list (click to highlight
+  frames), export .bin / source (syntax+label), "Save into project" writes
+  .bin + source and adds `//#resource "<name>.bin"` to the main file.
+
+npm test: 1142 passing / 0 failing.

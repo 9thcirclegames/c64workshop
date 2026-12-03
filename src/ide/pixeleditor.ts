@@ -1,6 +1,7 @@
 
 import { hex, rgb2bgr, rle_unpack, tobin } from "../common/util";
 import { Toolbar } from "./toolbar";
+import { floodFillPixels, shapePixels, PaintTool } from "./painttools"; // [c64lp] paint tools
 import { ProjectWindows } from "./windows";
 
 export type UintArray = number[] | Uint8Array | Uint16Array | Uint32Array; //{[i:number]:number};
@@ -15,6 +16,8 @@ export interface EditorContext {
   getPalettes(matchlen: number): SelectablePalette[];
   getTilemaps(matchlen: number): SelectableTilemap[];
   getNamedArray?(name: string): number[] | null;
+  undo?(): void;   // [c64lp] asset history (projectWindows.undoStep)
+  redo?(): void;   // [c64lp]
 }
 
 export type SelectablePalette = {
@@ -1985,6 +1988,13 @@ export function pasteClipboardPixels(clip: PixelClipboardData,
 class PixEditor extends Viewer {
 
   left: PixNode;
+  // [c64lp] paint tool state
+  tool: PaintTool = 'pencil';
+  private toolBtns: { [t: string]: JQuery } = {};
+  private strokeStart: { x: number, y: number } | null = null;
+  private strokeSnapshot: Uint32Array | null = null;
+  private selection: { x0: number, y0: number, x1: number, y1: number } | null = null;
+  private regionClip: { width: number, height: number, pixels: Uint32Array } | null = null;
   palette: Uint32Array;
   curpalcol: number = -1;
   currgba: number;
@@ -2020,8 +2030,73 @@ class PixEditor extends Viewer {
 
     var pxls = $(this.canvas);
     var artDragIdx = -1;
+    // [c64lp] apply the current drag-shape to the canvas from strokeStart..pos
+    const applyShape = (pos: { x: number, y: number }) => {
+      if (!this.strokeStart) return;
+      const pts = shapePixels(this.tool, this.strokeStart.x, this.strokeStart.y, pos.x, pos.y);
+      for (const [x, y] of pts) {
+        if (this.isArtPixel(x)) continue;
+        const ofs = y * this.width + x;
+        if (x >= 0 && x < this.width && y >= 0 && y < this.height && this.rgbdata[ofs] !== this.currgba) {
+          this.rgbdata[ofs] = this.currgba;
+        }
+      }
+      this.updateImage();
+    };
     pxls.mousedown((e) => {
       var pos = this.getPositionFromEvent(e);
+      // [c64lp] eyedropper: pick the clicked pixel's palette color
+      if (this.tool === 'eyedropper') {
+        var c = this.getPixel(pos.x, pos.y);
+        for (var i = 0; i < this.palette.length; i++) {
+          if (this.palette[i] === c) { this.setPaletteColor(i); break; }
+        }
+        return;
+      }
+      // [c64lp] flood fill
+      if (this.tool === 'fill') {
+        if (this.isArtPixel(pos.x)) return;
+        const pts = floodFillPixels(
+          (x, y) => this.getPixel(x, y), this.width, this.height, pos.x, pos.y,
+          (x, y) => this.isArtPixel(x));
+        for (const [x, y] of pts) this.setPixel(x, y, this.currgba);
+        this.commit();
+        return;
+      }
+      // [c64lp] selection tool: drag a rectangle, then copy/cut/paste via buttons
+      if (this.tool === 'select') {
+        this.strokeStart = pos;
+        this.selection = null;
+        dragging = true;
+        $(document).mouseup(() => {
+          $(document).off('mouseup');
+          dragging = false;
+          if (this.strokeStart) {
+            this.selection = {
+              x0: Math.min(this.strokeStart.x, pos.x), y0: Math.min(this.strokeStart.y, pos.y),
+              x1: Math.max(this.strokeStart.x, pos.x), y1: Math.max(this.strokeStart.y, pos.y),
+            };
+          }
+          this.strokeStart = null;
+        });
+        return;
+      }
+      // [c64lp] shape tools: live preview from a snapshot, one commit per stroke
+      if (this.tool !== 'pencil') {
+        if (this.isArtPixel(pos.x)) return;
+        this.strokeStart = pos;
+        this.strokeSnapshot = this.rgbdata.slice();
+        applyShape(pos);
+        dragging = true;
+        $(document).mouseup(() => {
+          $(document).off('mouseup');
+          dragging = false;
+          this.strokeStart = null;
+          this.strokeSnapshot = null;
+          this.commit();
+        });
+        return;
+      }
       if (this.isArtPixel(pos.x)) {
         artDragIdx = this.toggleArtPixel(pos.x, pos.y);
         dragging = true;
@@ -2047,6 +2122,19 @@ class PixEditor extends Viewer {
       .mousemove((e) => {
         var pos = this.getPositionFromEvent(e);
         if (!dragging) return;
+        if (this.tool === 'select' && this.strokeStart) {
+          this.selection = {
+            x0: Math.min(this.strokeStart.x, pos.x), y0: Math.min(this.strokeStart.y, pos.y),
+            x1: Math.max(this.strokeStart.x, pos.x), y1: Math.max(this.strokeStart.y, pos.y),
+          };
+          return;
+        }
+        // [c64lp] shape preview: restore the stroke start, then draw to here
+        if (this.strokeSnapshot) {
+          this.rgbdata.set(this.strokeSnapshot);
+          applyShape(pos);
+          return;
+        }
         if (artDragIdx >= 0 && this.isArtPixel(pos.x)) {
           this.setArtPixel(pos.x, pos.y, artDragIdx);
         } else if (artDragIdx < 0 && !this.isArtPixel(pos.x)) {
@@ -2060,6 +2148,51 @@ class PixEditor extends Viewer {
     aeditor.append(this.canvas);
     aeditor.append(this.createPaletteButtons());
     this.setPaletteColor(1);
+  }
+
+  // [c64lp] select a paint tool and refresh the toolbar button states
+  setTool(tool: PaintTool) {
+    this.tool = tool;
+    for (var t in this.toolBtns) this.toolBtns[t].toggleClass('active', t === tool);
+  }
+
+  // [c64lp] copy the current selection to the region clipboard
+  copySelection() {
+    if (!this.selection) return;
+    var { x0, y0, x1, y1 } = this.selection;
+    var w = x1 - x0 + 1, h = y1 - y0 + 1;
+    var px = new Uint32Array(w * h);
+    for (var y = 0; y < h; y++)
+      for (var x = 0; x < w; x++)
+        px[y * w + x] = this.rgbdata[(y0 + y) * this.width + (x0 + x)];
+    this.regionClip = { width: w, height: h, pixels: px };
+  }
+
+  // [c64lp] cut the current selection (copy + clear to background)
+  cutSelection() {
+    if (!this.selection) return;
+    this.copySelection();
+    var { x0, y0, x1, y1 } = this.selection;
+    for (var y = y0; y <= y1; y++)
+      for (var x = x0; x <= x1; x++)
+        if (!this.isArtPixel(x)) this.setPixel(x, y, this.palette[0]);
+    this.commit();
+  }
+
+  // [c64lp] paste the region clipboard at the selection origin (or 0,0)
+  pasteSelection() {
+    if (!this.regionClip) return;
+    var ox = this.selection ? this.selection.x0 : 0;
+    var oy = this.selection ? this.selection.y0 : 0;
+    var clip = this.regionClip;
+    for (var y = 0; y < clip.height; y++)
+      for (var x = 0; x < clip.width; x++) {
+        var dx = ox + x, dy = oy + y;
+        if (dx < 0 || dy < 0 || dx >= this.width || dy >= this.height || this.isArtPixel(dx)) continue;
+        this.rgbdata[dy * this.width + dx] = clip.pixels[y * clip.width + x];
+      }
+    this.updateImage();
+    this.commit();
   }
 
   // Update the palette used for the selectable color buttons (e.g. after the
@@ -2143,6 +2276,34 @@ class PixEditor extends Viewer {
 
   createToolbarButtons(parent: HTMLElement) {
     var toolbar = new Toolbar(parent, parent); // scope key bindings to the pixel editor
+    // [c64lp] paint tools (see painttools.ts)
+    const tools: [PaintTool, string, string][] = [
+      ['pencil', 'Pencil — drag to paint, click a same-color pixel to erase', 'glyphicon-pencil'],
+      ['line', 'Line — drag from start to end', 'glyphicon-minus'],
+      ['rect', 'Rectangle outline', 'glyphicon-unchecked'],
+      ['rectfill', 'Filled rectangle', 'glyphicon-stop'],
+      ['ellipse', 'Ellipse / circle outline', 'glyphicon-record'],
+      ['diamond', 'Diamond outline', 'glyphicon-star'],
+      ['fill', 'Flood fill — click a region to fill it', 'glyphicon-tint'],
+      ['eyedropper', 'Eyedropper — click a pixel to pick its color', 'glyphicon-eye-open'],
+      ['select', 'Select — drag a rectangle, then copy/cut/paste it', 'glyphicon-screenshot'],
+    ];
+    for (const [tool, tip, icon] of tools) {
+      const btn = toolbar.add(null, tip, icon, () => this.setTool(tool));
+      this.toolBtns[tool] = btn;
+    }
+    this.toolBtns['pencil'].addClass('active');
+    toolbar.newGroup();
+    // [c64lp] selection clipboard (region copy/cut/paste)
+    toolbar.add(null, 'Copy selection', 'glyphicon-copy', this.copySelection.bind(this));
+    toolbar.add(null, 'Cut selection', 'glyphicon-scissors', this.cutSelection.bind(this));
+    toolbar.add(null, 'Paste selection', 'glyphicon-paste', this.pasteSelection.bind(this));
+    toolbar.newGroup();
+    // [c64lp] asset history buttons (mod+z / mod+shift+z also work globally)
+    const ctx: EditorContext | null = (this.left as any)?.context ?? null;
+    if (ctx && ctx.undo) toolbar.add('mod+z', 'Undo', 'glyphicon-arrow-left', () => ctx.undo!());
+    if (ctx && ctx.redo) toolbar.add('mod+shift+z', 'Redo', 'glyphicon-arrow-right', () => ctx.redo!());
+    toolbar.newGroup();
     toolbar.add('ctrl+shift+h', 'Flip X', 'glyphicon-resize-horizontal', this.flipX.bind(this));
     toolbar.add('ctrl+shift+v', 'Flip Y', 'glyphicon-resize-vertical', this.flipY.bind(this));
     toolbar.add('ctrl+shift+9', 'Rotate', 'glyphicon-repeat', this.rotate90.bind(this));
