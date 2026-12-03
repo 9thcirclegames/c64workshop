@@ -3,7 +3,6 @@
 // innerHTML, because the text comes from a compiler.
 
 import { parseErrorText } from "../../common/errormarkup";
-import { urustErrorDocURL } from "../../common/toolmeta";
 
 /** Append `text`, rendering backtick runs as <code>. */
 export function appendErrorText(parent: Node, text: string): void {
@@ -18,25 +17,13 @@ export function appendErrorText(parent: Node, text: string): void {
   }
 }
 
-/** Append the tool's `= help:` lines and, for a known topic, its docs link. */
+/** Append the tool's `= help:` lines. */
 export function appendErrorHelp(parent: HTMLElement, help?: string[], topic?: string): void {
   for (const text of help || []) {
     const line = document.createElement("span");
     line.className = "error-help";
     line.appendChild(document.createTextNode("= help: "));
     appendErrorText(line, text);
-    parent.appendChild(line);
-  }
-  const url = urustErrorDocURL(topic);
-  if (url) {
-    const line = document.createElement("span");
-    line.className = "error-help error-help-link";
-    const link = document.createElement("a");
-    link.href = url;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    link.textContent = "More about this error";
-    line.appendChild(link);
     parent.appendChild(line);
   }
 }

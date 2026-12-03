@@ -229,8 +229,8 @@ export function processListings(listings: CodeListingMap) {
 // look up the per-source-file view (see processListings) for `path`
 export function findSourceFileForPath(lst: CodeListing, path: string): SourceFile {
   if (!lst || !lst.sourcefiles) return null;
-  // a path that ends the same way wins (urust's rs8/console.rs vs
-  // rs8/apple2/console.rs), before the bare filename is compared
+  // a path that ends the same way wins (e.g. gfx/console.rs vs
+  // apple2/console.rs), before the bare filename is compared
   for (var p in lst.sourcefiles) {
     if (p == path || p.endsWith('/' + path)) return lst.sourcefiles[p];
   }
@@ -258,7 +258,7 @@ export function getListingForFile(listings: CodeListingMap, path: string, mainPa
       return withSourceFileForPath(listings[lstfn], stripped);
   }
   for (var lstfn in listings) {
-    if (lstfn.endsWith('/' + stripped)) // e.g. a urust header `gfx/span.rs` for rs8/gfx/span.rs
+    if (lstfn.endsWith('/' + stripped)) // e.g. a library header `gfx/span.rs`
       return withSourceFileForPath(listings[lstfn], stripped);
   }
   for (var lstfn in listings) {
@@ -287,7 +287,7 @@ export function mergeSegments(nativeSegs: Segment[], linkerSegs: Segment[]): Seg
 
 /**
  * The set of PCs that begin a source line, for source-level step over.
- * Compilers like urust emit one entry per expression, so one source line can
+ * Some compilers emit one entry per expression, so one source line can
  * have many entries at consecutive addresses. Only the first entry of each run
  * (in address order) on the same file+line counts, or step over would stop
  * after nearly every instruction.

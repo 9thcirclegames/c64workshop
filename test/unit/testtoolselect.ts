@@ -17,7 +17,7 @@ describe('C64 tool selection', () => {
         'main.c': 'cc65', 'main-sdcc.c': 'sdcc', 'main.sdcc': 'sdcc',
         'main.s': 'ca65', 'main.ca65': 'ca65', 'main.dasm': 'dasm',
         'main.acme': 'acme', 'main.xa': 'xa', 'main.wiz': 'wiz',
-        'main.cpp': 'oscar64', 'main.o64': 'oscar64', 'main.rs': 'urust',
+        'main.cpp': 'oscar64', 'main.o64': 'oscar64',
         'main-llvm.c': 'remote:llvm-mos', 'main.inc': 'dasm',
     };
 

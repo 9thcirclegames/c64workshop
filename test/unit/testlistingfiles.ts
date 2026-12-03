@@ -53,29 +53,29 @@ describe('CodeProject.getListingForFile', function () {
     });
 
     // the read-only header view asks for the listing of a library module
-    // (urust keys its listings by the module's path)
+    // (listings are keyed by the module's full path)
     it('finds the listing for a library module opened in the header view', function () {
-        const proj = makeProject('main.rs');
+        const proj = makeProject('main.c');
         proj.processBuildListings({ listings: {
-            'main.rs': { lines: [{ line: 3, path: 'main.rs', offset: 0xc000, iscode: true }] },
-            'rs8/nes/util.rs': { lines: [{ line: 70, path: 'rs8/nes/util.rs', offset: 0xc100, iscode: true }] },
+            'main.c': { lines: [{ line: 3, path: 'main.c', offset: 0xc000, iscode: true }] },
+            'vendor/nes/util.c': { lines: [{ line: 70, path: 'vendor/nes/util.c', offset: 0xc100, iscode: true }] },
         } } as any);
-        const lst = proj.getListingForFile('rs8/nes/util.rs');
+        const lst = proj.getListingForFile('vendor/nes/util.c');
         assert.strictEqual(lst.sourcefile.line2offset.get(70), 0xc100);
-        assert.strictEqual(proj.getListingForFile('rs8/nes/nothing.rs'), undefined);
-        // the header view names it relative to the shared filesystem's /rs8
-        assert.strictEqual(proj.getListingForFile('nes/util.rs')?.sourcefile.line2offset.get(70), 0xc100);
+        assert.strictEqual(proj.getListingForFile('vendor/nes/nothing.c'), undefined);
+        // the header view names it relative to the shared filesystem's root
+        assert.strictEqual(proj.getListingForFile('nes/util.c')?.sourcefile.line2offset.get(70), 0xc100);
     });
 
-    // rs8/console.rs and rs8/apple2/console.rs share a filename
+    // vendor/console.c and vendor/apple2/console.c share a filename
     it('tells library modules with the same filename apart', function () {
-        const proj = makeProject('main.rs');
+        const proj = makeProject('main.c');
         proj.processBuildListings({ listings: {
-            'rs8/console.rs': { lines: [{ line: 1, path: 'rs8/console.rs', offset: 0xc000, iscode: true }] },
-            'rs8/apple2/console.rs': { lines: [{ line: 1, path: 'rs8/apple2/console.rs', offset: 0xc200, iscode: true }] },
+            'vendor/console.c': { lines: [{ line: 1, path: 'vendor/console.c', offset: 0xc000, iscode: true }] },
+            'vendor/apple2/console.c': { lines: [{ line: 1, path: 'vendor/apple2/console.c', offset: 0xc200, iscode: true }] },
         } } as any);
-        assert.strictEqual(proj.getListingForFile('console.rs')?.sourcefile.line2offset.get(1), 0xc000);
-        assert.strictEqual(proj.getListingForFile('apple2/console.rs')?.sourcefile.line2offset.get(1), 0xc200);
+        assert.strictEqual(proj.getListingForFile('console.c')?.sourcefile.line2offset.get(1), 0xc000);
+        assert.strictEqual(proj.getListingForFile('apple2/console.c')?.sourcefile.line2offset.get(1), 0xc200);
     });
 
 });

@@ -37,7 +37,7 @@ export interface BuildDiagnostic {
   severity?: 'error' | 'warning';
   /** extra advice lines from the tool, with backticks for code */
   help?: string[];
-  /** help-page slug for more information (urust's error topics) */
+  /** help-page slug for more information */
   topic?: string;
 }
 

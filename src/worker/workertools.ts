@@ -7,7 +7,6 @@ import * as remote from './tools/remote'
 import * as acme from './tools/acme'
 import * as oscar64 from './tools/oscar64'
 import * as xa from './tools/xa'
-import * as urust from './tools/urust'
 import * as tass64 from './tools/tass64'
 
 
@@ -25,5 +24,4 @@ export const TOOLS = {
   'remote': remote.buildRemote,
   'oscar64': oscar64.compileOscar64,
   'xa': xa.assembleXA,
-  'urust': urust.compileUrust,
 }

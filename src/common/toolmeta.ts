@@ -23,9 +23,7 @@
  */
 
 import { getRootBasePlatform } from "./util";
-import { URUST_RS8_CHILDREN, URUST_RS8_MODULES } from "./urustmods";
 
-export { URUST_RS8_CHILDREN, URUST_RS8_MODULES };
 
 export type ToolKind =
   | 'compiler'      // source -> object/output (cc65, sdcc, oscar64, ...)
@@ -181,7 +179,7 @@ export interface ToolMeta {
 
 // C / most assemblers: [.#%]?include|incbin|embed "file", //#resource "file"
 // The resource form is also useful to tools whose own include syntax has no
-// way to name a non-source file (e.g. urust's custom board TOML).
+// way to name a non-source file (e.g. a custom board TOML).
 export const SHARED_RESOURCE_PATTERNS: RegExp[] = [
   /^\s*([;']|[/][/])#(resource)\s+"(.+?)"/gm,
 ];
@@ -247,107 +245,6 @@ export const WIZ_INCLUDE_PATTERNS: (RegExp | ToolIncludePattern)[] = [
   /^\s*embed\s*"(.+?)";/gmi,
 ];
 
-// urust: include_bytes!("file") and include_str!("file"); the path is relative
-// to the including source file, like the other tools' include directives.
-// `mod foo;` pulls in foo.rs (or foo/mod.rs) beside the including file, the
-// way rustc resolves a module, so those files ride along as includes. `use
-// foo::...;` only names a module `mod` already declared; it is still scanned
-// so the editor can link it. The rs8 register modules resolve to the sources
-// shipped in urust-fs.zip (see the tool's includeDirs): urust splices them in
-// from its .wasm, so they're copied out again for the editor to read; path
-// keywords (self/super/crate) stay out. urust loads modules itself -- no
-// separate link step is involved.
-const URUST_MOD_PATTERN = /^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+([A-Za-z_][A-Za-z0-9_]*)\s*;/gm;
-// The module/child table is generated from the zip the editor can open
-// (scripts/urustmods.mjs -> src/common/urustmods.ts); test/unit/testurust.ts
-// checks it against the zip both ways, so a module urust adds cannot go
-// unlisted. `rs8::lib` is the crate root, not a module a program can name.
-const URUST_RS8_MODULE_PATTERN = new RegExp(
-  `\\brs8::(${URUST_RS8_MODULES.join('|')})(?:::([A-Za-z_][A-Za-z0-9_]*))?\\b`, 'g');
-// A `use` names the module (or one of its children) and then the items it
-// wants; only the module path becomes a file. A lowercase item after the
-// module (rs8::math::sin) stays with the module unless it is a known child.
-const URUST_RS8_MODULE: ToolIncludePattern = {
-  re: URUST_RS8_MODULE_PATTERN,
-  group: 1,
-  suffix: '.rs',
-  transform: (name, m) => {
-    const child = m[2];
-    return child && (URUST_RS8_CHILDREN[name] || []).includes(child) ? name + '/' + child : name;
-  },
-};
-
-/**
- * The modules a `use rs8::{ .. }` group names, with each item's offset in
- * `text`. One regex match cannot enumerate a group's items, so this walks the
- * braces (nested groups included) and applies the same rule as the
- * single-path pattern: `{io, reset}` is `io.rs` (`reset` is an item, not a
- * module), and `{c64::util, nes::{console, X}}` is `c64/util.rs`,
- * `nes/console.rs` and `nes.rs` (`X` stays with its module).
- */
-export function scanRs8UseGroups(text: string): { index: number; name: string }[] {
-  const out: { index: number; name: string }[] = [];
-  const opener = /\brs8::\s*\{/g;
-  let m: RegExpExecArray | null;
-  while ((m = opener.exec(text))) {
-    const open = m.index + m[0].length - 1; // the '{'
-    const end = scanRs8Group(text, open + 1, [], out);
-    opener.lastIndex = Math.max(opener.lastIndex, end);
-  }
-  return out;
-}
-
-/** Walk one `{ .. }` group's items; returns the offset just past its `}`. */
-function scanRs8Group(text: string, i: number, prefix: string[], out: { index: number; name: string }[]): number {
-  let segs: string[] = [];
-  let start = i;
-  const emit = () => {
-    const path = prefix.concat(segs);
-    segs = [];
-    const module = path[0];
-    const child = path[1];
-    if (!module || !URUST_RS8_MODULES.includes(module)) return;
-    const known = child && (URUST_RS8_CHILDREN[module] || []).includes(child);
-    out.push({ index: start, name: known ? module + '/' + child + '.rs' : module + '.rs' });
-  };
-  while (i < text.length) {
-    const c = text[i];
-    if (c === ',') { emit(); i++; start = i; continue; }
-    if (c === '}') { emit(); return i + 1; }
-    if (c === '{') { i = scanRs8Group(text, i + 1, prefix.concat(segs), out); segs = []; start = i; continue; }
-    if (c === '/' || c === '*') { i++; continue; } // `::` slashes, a glob
-    const id = /^[A-Za-z_][A-Za-z0-9_]*/.exec(text.slice(i));
-    if (!id) { i++; continue; }
-    if (!segs.length) start = i;
-    segs.push(id[0]);
-    i += id[0].length;
-  }
-  return i;
-}
-
-export const URUST_INCLUDE_PATTERNS: (RegExp | ToolIncludePattern)[] = [
-  /\binclude_(?:bytes|str)!\s*\(\s*"(.+?)"\s*\)/g,
-  ...SHARED_RESOURCE_PATTERNS,
-  { re: URUST_MOD_PATTERN, suffix: '.rs' },
-  { re: URUST_MOD_PATTERN, suffix: '/mod.rs' },
-  URUST_RS8_MODULE,
-  { re: /^\s*(?:pub(?:\([^)]*\))?\s+)?use\s+(?!self\b|super\b|crate\b|rs8\b)([A-Za-z_][A-Za-z0-9_]*)\s*::/gm, suffix: '.rs' },
-  // `use rs8::{io, reset};` -- every item of the group, nested groups too
-  { scan: scanRs8UseGroups },
-];
-
-/** urust's published documentation (an mdBook build). */
-export const URUST_DOCS_URL = 'https://8bitworkshop.com/docs/urust/';
-
-/**
- * URL for an urust error topic (`topic` in `--error-format json`) in the
- * published docs, or undefined when the topic is missing or malformed. The
- * slugs are stable and the mdBook headings carry them as explicit anchors.
- */
-export function urustErrorDocURL(topic?: string | null): string | undefined {
-  if (!topic || !/^[A-Za-z0-9_-]+$/.test(topic)) return undefined;
-  return `${URUST_DOCS_URL}reference/errors.html#${topic}`;
-}
 
 //// preload filesystem names per tool/platform (was TOOL_PRELOADFS)
 
@@ -534,20 +431,6 @@ export const TOOL_META: { [id: string]: ToolMeta } = {
     includePatterns: WIZ_INCLUDE_PATTERNS,
   },
 
-  // Rust subset for the C64 (github.com/sehugg/urust)
-  urust: {
-    id: 'urust', name: 'urust', kind: 'compiler', arch: '6502',
-    extensions: ['.rs'],
-    editorStyle: 'rust',
-    wasmModule: 'urust',
-    helpURL: URUST_DOCS_URL,
-    version: '0.0.1',
-    // the compiler embeds the rs8 sources; ship them as a WASI filesystem so
-    // the editor can open them (view-only -- the build uses the embedded ones)
-    wasiFSZip: 'urust-fs.zip',
-    includeDirs: ['/rs8'],
-    includePatterns: URUST_INCLUDE_PATTERNS,
-  },
 
   // ---- remote / server ----
 
@@ -682,21 +565,6 @@ export function getSkeletonName(tool: string): string {
   return (meta && meta.skeleton) ? meta.skeleton : tool.replace(/^remote:/, '');
 }
 
-/**
- * urust's `--platform` names that differ from the 8bitworkshop platform root
- * (the id without a `.emulator` suffix or a `-specialization`).
- */
-export const URUST_PLATFORM_NAMES: { [root: string]: string } = {};
-
-/** Platform roots urust targets under their own name. */
-const URUST_PASSTHROUGH_ROOTS = new Set(['c64']);
-
-/** urust's `--platform` name for an 8bitworkshop platform id, if it has one. */
-export function urustPlatformName(platform: string): string | undefined {
-  var root = getRootBasePlatform(platform);
-  if (URUST_PLATFORM_NAMES[root]) return URUST_PLATFORM_NAMES[root];
-  return URUST_PASSTHROUGH_ROOTS.has(root) ? root : undefined;
-}
 
 /**
  * Version string for display, e.g. '3.6.5 (default) / 4.6.0' for SDCC or

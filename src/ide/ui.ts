@@ -466,16 +466,6 @@ function registerHeaderView(fn: string) {
   }
 }
 
-// urust's debug info names the embedded rs8 modules `rs8/<module>.rs`; the
-// editor opens them as `<module>.rs` (see the tool's includeDirs). The debugger
-// needs their window to show a stop or a breakpoint inside one.
-function headerWindowForListing(lstfn: string): string | null {
-  if (!lstfn.startsWith('rs8/') || current_project.getFile(lstfn) != null) return null;
-  var fn = lstfn.substring('rs8/'.length);
-  registerHeaderView(fn);
-  return '#headerview/' + fn;
-}
-
 export function openHeaderFile(fn: string) {
   registerHeaderView(fn);
   var hash = '#headerview/' + fn;
@@ -2599,7 +2589,6 @@ function findListingLocation(pc: number): { wndid: string, line: number } | null
     filename2path: current_project.filename2path,
     isWindow: (id) => projectWindows.isWindow(id),
     findWindowWithFilePrefix: (fn) => projectWindows.findWindowWithFilePrefix(fn),
-    headerWindowFor: headerWindowForListing,
     symbolAddrs: platform.debugSymbols && platform.debugSymbols.symbolAddrs,
   }, PC_LINE_LOOKAHEAD);
 }

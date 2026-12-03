@@ -1,6 +1,6 @@
 // What a source view needs to take part in debugging: the gutter fields, the
 // current-line (PC) marker and the breakpoint markers. Shared by SourceEditor
-// and HeaderView (urust rs8 modules), so the two can't drift apart.
+// and HeaderView, so the two can't drift apart.
 
 import { StateEffect, StateField } from "@codemirror/state";
 import { Decoration, DecorationSet, EditorView, WidgetType } from "@codemirror/view";

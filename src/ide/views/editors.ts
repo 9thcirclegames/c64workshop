@@ -1352,7 +1352,6 @@ export class HeaderView implements ProjectView {
         offset.field,
         ...asmGutterExtensions(initialSettings, headerOpts),
         // breakpoints and the debugger's current line, as in SourceEditor
-        // (a urust rs8 module is code the user steps into)
         debugGutterExtensions,
         EditorState.readOnly.of(true),
         EditorView.updateListener.of(update => {

@@ -43,9 +43,8 @@ export function toolchainSupportsPlatform(platform: string): boolean {
 export function toolchainProvidesTool(tool: string, wasmModule?: string): boolean {
   if (toolchainHost) return toolchainHost.providesTool(tool, wasmModule);
   // A checkout normally has every file, but some binaries are built outside
-  // the repo and only copied in when available (e.g. urust.wasm, built from
-  // the urust compiler source): without the .wasm the tool cannot run, so
-  // don't advertise it.
+  // the repo and only copied in when available: without the .wasm the tool
+  // cannot run, so don't advertise it.
   if (wasmModule && typeof process !== 'undefined' && process.versions?.node) {
     try {
       const fs = require('fs');

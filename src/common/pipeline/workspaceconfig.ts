@@ -10,10 +10,9 @@ export type SupportedAssemblerId =
     | "sdcc"
     | "oscar64"
     | "wiz"
-    | "urust"
     | "remote:llvm-mos";
 
-export type WorkspaceLanguage = "asm" | "c" | "cpp" | "wiz" | "rust";
+export type WorkspaceLanguage = "asm" | "c" | "cpp" | "wiz";
 
 export const DEFAULT_USER_WORKSPACE_CATEGORY = "Workspaces";
 
@@ -71,14 +70,13 @@ export interface C64WorkspaceConfig {
     output: WorkspaceOutputConfig;
 }
 
-const VALID_LANGUAGES = new Set<string>(["asm", "c", "cpp", "wiz", "rust"]);
+const VALID_LANGUAGES = new Set<string>(["asm", "c", "cpp", "wiz"]);
 
 export function inferWorkspaceLanguage(
     assembler?: string,
     mainPath?: string
 ): WorkspaceLanguage {
     const ext = (mainPath || "").toLowerCase().match(/\.[^./\\]+$/)?.[0] || "";
-    if (ext === ".rs" || assembler === "urust") return "rust";
     if (ext === ".wiz" || assembler === "wiz") return "wiz";
     if (ext === ".cpp" || ext === ".cc" || ext === ".cxx" || ext === ".o64") return "cpp";
     if (ext === ".c" || ext === ".sdcc") return "c";
@@ -99,7 +97,6 @@ const VALID_ASSEMBLERS = new Set<string>([
     "sdcc",
     "oscar64",
     "wiz",
-    "urust",
     "llvm-mos",
     "remote:llvm-mos",
 ]);

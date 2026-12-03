@@ -49,14 +49,6 @@ describe('detect', () => {
     assert.strictEqual(d[0].platform, 'c64');
   });
 
-  it('finds a urust platform from the rs8 module a program uses', async () => {
-    for (var [module, platform] of [['c64', 'c64']]) {
-      var d = await detectProject(files({ 'main.rs': `use rs8::${module}::*;\nfn main() {}\n` }));
-      assert.strictEqual(d[0].platform, platform, module);
-      assert.ok(isClearWinner(d), module);
-      assert.strictEqual(d[0].mainFile, 'main.rs', module);
-    }
-  });
 
   it('says nothing about plain C', async () => {
     var d = await detectProject(files({ 'util.c': 'int add(int a, int b) { return a + b; }\n', 'util.h': 'int add(int, int);\n' }));

@@ -1,5 +1,5 @@
 // Source-level variables from a compiler's debug output, and the values they
-// hold at a stop. urust writes them to its `--debug-out` JSON as a `variables`
+// hold at a stop. Compilers write them as a `variables`
 // array: each definition records its home address and the [from, to) code
 // range it is live over (cells are overlaid over time, so one address can hold
 // different variables at different points of a function). oscar64's `.dbj`
@@ -9,7 +9,7 @@
 //
 // A debugger shows only the definitions whose range contains the PC, plus the
 // ones the optimizer folded away (reported as "optimized out", never guessed).
-// Globals (`static`, `const`, `reg!`) are always live, so urust lists them
+// Globals are always live, so compilers list them
 // separately in `globalVariables`, with their type and home address.
 
 import { hex } from "./util";
@@ -32,7 +32,7 @@ export interface SourceVariable {
   /** the [from, to) code range it is live over, null when not known */
   range?: [number, number] | null;
   /** several disjoint live ranges, when the compiler only reports source
-   *  line visibility (oscar64); `range` is the single-range urust form */
+   *  line visibility (oscar64); `range` is the single-range form */
   ranges?: [number, number][] | null;
   codeBank?: number | null;
   file?: string | null;

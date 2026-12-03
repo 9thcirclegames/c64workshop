@@ -7,20 +7,20 @@ const PRESETS: Preset[] = [
   { id: 'hello.c', name: 'Hello World' },
   { id: 'hello-sdcc.c', name: 'Hello World (SDCC)', category: 'SDCC' },
   { id: 'sprites.c', name: 'Sprites' },
-  { id: 'hello.rs', name: 'Hello (urust)', category: 'urust' },
+  { id: 'hello.wiz', name: 'Hello (Wiz)', category: 'Wiz' },
   { id: 'hello2-sdcc.c', name: 'Hello Again (SDCC)', category: 'SDCC' },
 ];
 
 describe('preset filter menu', function () {
   it('lists categories once, in preset order', function () {
-    assert.deepEqual(getPresetCategories(PRESETS), ['SDCC', 'urust']);
+    assert.deepEqual(getPresetCategories(PRESETS), ['SDCC', 'Wiz']);
     assert.deepEqual(getPresetCategories([PRESETS[0], PRESETS[2]]), []);
   });
 
   it('starts with All, then categories and special groups', function () {
-    assert.deepEqual(getPresetFilters(PRESETS, false, false).map(f => f.label), ['All', 'SDCC', 'urust']);
+    assert.deepEqual(getPresetFilters(PRESETS, false, false).map(f => f.label), ['All', 'SDCC', 'Wiz']);
     assert.deepEqual(getPresetFilters(PRESETS, true, true).map(f => f.key),
-      [PRESET_FILTER_ALL, 'SDCC', 'urust', PRESET_FILTER_LOCAL_FILES, PRESET_FILTER_REPOSITORIES]);
+      [PRESET_FILTER_ALL, 'SDCC', 'Wiz', PRESET_FILTER_LOCAL_FILES, PRESET_FILTER_REPOSITORIES]);
   });
 
   it('falls back to All when the selected filter is gone', function () {

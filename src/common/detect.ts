@@ -64,8 +64,6 @@ const CC65_TARGETS: { [target: string]: string } = {
 // Hardware names and addresses that give away a platform in source code.
 const FINGERPRINTS: { re: RegExp, platforms: string[], reason: string }[] = [
   { re: /\$[dD]02[01]\b|\bVIC_|\bVIC\./, platforms: ['c64'], reason: 'writes the VIC registers' },
-  // urust programs name rs8's C64 register module
-  { re: /\brs8::c64\b/, platforms: ['c64'], reason: 'uses the rs8 C64 library' },
 ];
 
 const HEADER_EXTS = ['.h', '.inc', '.i'];

@@ -174,9 +174,9 @@ export interface WorkerError extends SourceLocation {
   msg:string,
   /** a missing severity means 'error'; only warnings leave a build successful */
   severity?:'error'|'warning',
-  /** extra advice lines from the tool (urust's `help` array); plain text, with backticks for code */
+  /** extra advice lines from the tool; plain text, with backticks for code */
   help?:string[],
-  /** stable help-page slug for more information (urust's `topic`) */
+  /** stable help-page slug for more information */
   topic?:string,
 }
 

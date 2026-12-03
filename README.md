@@ -202,7 +202,6 @@ unless a different license is explicitly stated within the specific code sample.
 * http://mcpp.sourceforge.net/ (BSD-2; used by SDCC)
 * https://github.com/wiz-lang/wiz (MIT)
 * https://github.com/drmortalwombat/oscar64/ (GPL-3.0)
-* https://github.com/sehugg/urust
 * https://github.com/llvm-mos/llvm-mos-sdk
 
 ### Assemblers/Linkers

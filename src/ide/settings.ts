@@ -886,7 +886,7 @@ export function createSettingsForm(
     },
     {
       title: "High-Level Systems Languages",
-      badge: "Wiz · urust (Rust)",
+      badge: "Wiz",
       desc: "Low-level 6502 systems programming with bank allocation and inline register control.",
     },
     {

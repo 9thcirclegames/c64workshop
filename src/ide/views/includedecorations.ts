@@ -36,9 +36,8 @@ export interface IncludeLink {
 
 /**
  * Find the include badges for the given document ranges. A single directive
- * can match several patterns -- urust's `mod foo;` resolves to both foo.rs
- * and foo/mod.rs -- and gets one badge, not one per pattern, so `mod` lines
- * no longer show two arrows. When `resolveFile` is given, the candidate it
+ * can match several patterns -- a `mod foo;`-style directive can resolve
+ * to both foo.rs and foo/mod.rs -- and gets one badge, not one per pattern. When `resolveFile` is given, the candidate it
  * names is preferred, so the badge links to the file that exists. Pure: no
  * editor or DOM needed.
  */
@@ -71,15 +70,13 @@ export function findIncludeLinks(
         while ((m = p.re.exec(text))) {
           const matched = m[p.group != null ? p.group : m.length - 1];
           if (!matched) continue;
-          // let the pattern rewrite the name (urust `rs8::nes::util` ->
-          // `nes/util`) before any implicit extension (e.g. wiz `import "nes"`
+          // let the pattern rewrite the name before any implicit extension (e.g. wiz `import "nes"`
           // -> "nes.wiz"), same as matchDependencyPatterns() does for build deps
           const name = p.transform ? p.transform(matched, m) : matched;
           add(p.suffix ? name + p.suffix : name, m.index, m.index + m[0].length);
         }
       }
-      // A scan enumerates what one match cannot (the items of
-      // `use rs8::{io, reset}`); its names are already final paths.
+      // A scan enumerates what one match cannot; its names are already final paths.
       if (p.scan) {
         for (const hit of p.scan(text)) add(hit.name, hit.index, hit.index);
       }

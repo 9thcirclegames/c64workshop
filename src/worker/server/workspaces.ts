@@ -122,7 +122,6 @@ function inferAssemblerFromMain(mainPath: string): SupportedAssemblerId {
         tool === "sdcc" ||
         tool === "oscar64" ||
         tool === "wiz" ||
-        tool === "urust" ||
         tool === "remote:llvm-mos"
     ) {
         return tool;
@@ -588,7 +587,7 @@ export class WorkspaceService {
         }
 
         const language: WorkspaceLanguage = req.language || inferWorkspaceLanguage(req.assembler, req.main);
-        const assembler: SupportedAssemblerId = req.assembler || (language === "c" ? "cc65" : language === "cpp" ? "oscar64" : language === "wiz" ? "wiz" : language === "rust" ? "urust" : "64tass");
+        const assembler: SupportedAssemblerId = req.assembler || (language === "c" ? "cc65" : language === "cpp" ? "oscar64" : language === "wiz" ? "wiz" : "64tass");
         const rawMain = req.main ? this.normalizeRelativePath(req.main) : getDefaultMainFilename(language, assembler, "main");
         if (["c64workspace.json", ".gitignore"].includes(rawMain.toLowerCase())) {
             throw new WorkspaceHttpError(400, "Startup file cannot be workspace metadata.", "INVALID_MAIN");

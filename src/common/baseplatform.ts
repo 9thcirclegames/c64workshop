@@ -432,7 +432,7 @@ export abstract class BaseDebugPlatform extends BasePlatform {
   }
 
   /** The source variables live at the current PC, from the build's debug
-   *  info (urust, oscar64), keyed `name:type`; empty when there are none. */
+   *  info, keyed `name:type`; empty when there are none. */
   getSourceVariables(): { [name: string]: any } {
     const vars = sourceVariablesOf(this.debugSymbols?.debuginfo);
     if (!vars.length) return {};
@@ -489,7 +489,7 @@ export abstract class BaseDebugPlatform extends BasePlatform {
   }
 
   /**
-   * urust's trap stub ends in a jump-to-self at `__trap_spin`. A program that
+   * A compiler's trap stub can end in a jump-to-self at `__trap_spin`. A program that
    * reaches it has panicked and will never leave, but it is the program's way
    * of stopping, so hosts would otherwise run it forever. Ten consecutive
    * frame boundaries on the symbol is a hang; report the site the stub was
@@ -859,7 +859,7 @@ export function cpuStateToLongString_6809(c) {
 
 export abstract class Base6809Platform extends BaseZ80Platform {
 
-  // The 6809's stack layout is not the Z80's; urust does not target it.
+  // The 6809's stack layout is not the Z80's; no bundled toolchain targets it.
   getTrapSite() { return null; }
 
   newCPU(membus: MemoryBus) {

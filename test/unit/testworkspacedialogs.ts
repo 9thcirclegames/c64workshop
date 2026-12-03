@@ -42,12 +42,6 @@ describe("Workspace dialogs (New Workspace, Settings, New File, New Folder, Open
             assert.strictEqual(toolSelect.value, "oscar64");
             assert.strictEqual(mainInput.value, "main.cpp");
 
-            // Switch language to Rust and verify urust + main.rs auto-selection
-            langSelect.value = "rust";
-            langSelect.dispatchEvent(new dom.window.Event("change"));
-            assert.strictEqual(toolSelect.value, "urust");
-            assert.strictEqual(mainInput.value, "main.rs");
-
             // Switch back to C++
             langSelect.value = "cpp";
             langSelect.dispatchEvent(new dom.window.Event("change"));

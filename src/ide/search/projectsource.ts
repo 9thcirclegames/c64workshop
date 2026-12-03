@@ -148,8 +148,6 @@ export class ProjectSource implements SearchSource {
       case 'sdcc':
       case 'o64':
         return 'text/x-csrc';
-      case 'rs':
-        return 'rust';
       case 'asm':
       case 'a65':
       case 's':

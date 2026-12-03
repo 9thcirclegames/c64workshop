@@ -284,31 +284,24 @@ the WASM glue (`chips/wasm/c64.c`) is this project's own code and may be extende
   the now-unused `lastDebugInfo`/`debugCategory` vars and the
   `highlightDifferences` import were cleaned out of `ui.ts`.
 
-## urust toolchain — status & wiring (Wave 2B follow-up)
+## urust toolchain — REMOVED
 
-The fork wires urust (Rust subset for 6502, `rs8` stdlib) end to end:
-toolmeta entry (`wasiFSZip: urust-fs.zip`, `/rs8` includeDirs, generated
-`urustmods.ts`), worker glue (`src/worker/tools/urust.ts` runs the WASI binary
-`urust build ... --platform c64`), parser (`urustparse.ts`), starter template,
-LSP/extension hints, tests.
+The urust (Rust subset for 6502 / rs8) wiring was removed entirely: the
+compiler source (github.com/sehugg/urust) is not public and the binary was
+never shipped, so the toolchain could not run here anyway. Removed: the
+`urust` entry in `TOOL_META` + `URUST_*` helpers, `src/common/urustmods.ts`,
+`scripts/urustmods.mjs` + the `gen-urustmods` npm script, worker glue
+(`src/worker/tools/urust.ts`, `urustparse.ts`, workertools registration),
+`.rs`→urust tool selection, rs8 fingerprint detection, the "rust" workspace
+language + urust starter template, rs8 header-view listing hook
+(`headerWindowForListing`/`headerWindowFor`), error-topic doc links
+(`urustErrorDocURL` in IDE/CLI/extension), `.rs`→rust editor style in search,
+the VS Code extension's rust-analyzer setup + `8bws-rust` grammar/language
+(rustanalyzer.ts, rustsyntax.ts, package.json contributions, tmtokenize),
+tests (testurust, testrustlang + rust cases in detect/toolselect/presetfilter/
+sourcevars/steplines/listingfiles/listinglocation/workspacedialogs), docs
+(toolchains.md, build-directives.md, debugtree.md, extension README/docs),
+and the README compiler link. The generic wasm-existence check in
+`toolchainProvidesTool()` stays (protects any tool whose binary is absent).
 
-**Missing artifacts** (built outside the repo, source repo `github.com/sehugg/urust`
-currently not public — 404, no fork/mirror/crates.io copy found):
-- `src/worker/wasm/urust.wasm` — the WASI compiler binary
-- `src/worker/fs/urust-fs.zip` — rs8 sources mounted at `/rs8` for the editor
-  (regenerate `src/common/urustmods.ts` with `npm run gen-urustmods` after changes)
-
-To install when a release is available: copy `urust.wasm` into
-`src/worker/wasm/` and `urust-fs.zip` into `src/worker/fs/`, then
-`npm run gen-urustmods && npm test`.
-
-**Graceful degradation added** (so the missing binary is a clear message, not
-a crash):
-- `toolchainProvidesTool()` in a checkout now checks the `.wasm` actually
-  exists under `toolRoot()` — `8bws list-tools` and the starter-template test
-  skip toolchains whose binary isn't installed (test logs `[skip] urust: ...`).
-- `compileUrust()` catches the load failure and returns a proper WorkerError
-  ("urust toolchain binary not found ... see c64lp/NOTES.md") shown in the IDE.
-- `testurust.ts` already skipped the zip check when absent.
-
-Result: `npm test` 1150 passing / 0 failing (pre-push hook green again).
+npm test: 1127 passing / 0 failing.

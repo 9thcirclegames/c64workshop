@@ -23,7 +23,6 @@ export function getToolForFilename_6502(fn: string): string {
   if (fn.endsWith(".cpp")) return "oscar64";
   if (fn.endsWith(".cc")) return "oscar64";
   if (fn.endsWith(".o64")) return "oscar64";
-  if (fn.endsWith(".rs")) return "urust";
   return "dasm"; // .a
 }
 

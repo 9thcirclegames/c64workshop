@@ -95,7 +95,6 @@ export class ToolchainSource implements SearchSource {
       return '6502';
     }
     if (ext === 'wiz') return 'text/x-wiz';
-    if (ext === 'rs') return 'rust';
     return 'text/x-csrc';
   }
 

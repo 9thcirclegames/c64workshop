@@ -20,7 +20,6 @@ export const WORKSPACE_LANGUAGES: WorkspaceLanguageInfo[] = [
     { id: "c", label: "C", defaultToolchain: "cc65" },
     { id: "cpp", label: "C++", defaultToolchain: "oscar64" },
     { id: "wiz", label: "Wiz", defaultToolchain: "wiz" },
-    { id: "rust", label: "Rust (urust)", defaultToolchain: "urust" },
 ];
 
 export const WORKSPACE_TOOLCHAINS: WorkspaceToolchainInfo[] = [
@@ -94,13 +93,6 @@ export const WORKSPACE_TOOLCHAINS: WorkspaceToolchainInfo[] = [
         languages: ["wiz"],
         defaultMainExt: { wiz: ".wiz" },
         headerExt: ".wiz",
-    },
-    {
-        id: "urust",
-        label: "urust (6502 Subset Rust)",
-        languages: ["rust"],
-        defaultMainExt: { rust: ".rs" },
-        headerExt: ".rs",
     },
 ];
 
@@ -364,15 +356,6 @@ in prg {
     const message = "${banner}\\0";
 }
 `;
-        case "urust":
-            return `fn main() {
-    let border = 0xd020 as *mut u8;
-    unsafe {
-        *border = 14;
-    }
-    loop {}
-}
-`;
         case "cc65":
         default:
             return `#include <conio.h>
@@ -412,9 +395,6 @@ export const NEW_FILE_KIND_OPTIONS: NewFileKindOption[] = [
         },
         initialContent(filename, language) {
             if (language === "c" || language === "cpp") {
-                return `// ${filename}\n\n`;
-            }
-            if (language === "rust") {
                 return `// ${filename}\n\n`;
             }
             if (language === "wiz") {

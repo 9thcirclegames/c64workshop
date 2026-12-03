@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import * as path from 'path';
-import { FolderInfo, Project, asmLanguageFor, languageFor, isOwnExtension, projectFor, resolveRunTarget, withoutProject, rustLanguageFor } from '../src/projectinfo';
+import { FolderInfo, Project, asmLanguageFor, languageFor, isOwnExtension, projectFor, resolveRunTarget, withoutProject } from '../src/projectinfo';
 import { BuildReason, BuildScheduler, Clock } from '../src/autobuild';
 
 const WS = path.resolve('/work/game');
@@ -232,12 +232,4 @@ describe('languageFor', function () {
     assert.equal(languageFor('main.s', 'c64'), '8bws-6502');
   });
 
-  it('offers the Rust fallback only on urust platforms', function () {
-    for (var platform of ['c64', 'c64.wasm', 'c64.mame'])
-      assert.equal(rustLanguageFor('main.rs', platform), '8bws-rust', platform);
-    assert.equal(languageFor('game.rs', 'c64'), '8bws-rust');
-    assert.equal(languageFor('GAME.RS', 'c64'), '8bws-rust');
-    assert.equal(rustLanguageFor('main.rs', 'unknown'), undefined);
-    assert.equal(rustLanguageFor('main.c', 'c64'), undefined);
-  });
 });

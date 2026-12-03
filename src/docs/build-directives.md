@@ -231,7 +231,6 @@ or compile it. Common C64 cases:
 | `.acme` | 6502 assembly | ACME |
 | `.xa` | 6502 assembly | XA |
 | `.wiz` | Wiz source file | Wiz |
-| `.rs` | Rust subset source file | urust |
 
 Other extensions, including `.inc`, fall back to DASM.
 

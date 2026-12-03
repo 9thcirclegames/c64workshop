@@ -31,8 +31,8 @@ describe('Source variables', function () {
   ];
 
   const globals: GlobalVariable[] = [
-    { name: 'SCORE', type: 'u16', size: 2, addr: 0x30, ram: true, mutable: true, file: 'main.rs', line: 12, col: 1 },
-    { name: 'PALETTE', type: '[u8; 3]', size: 3, addr: 0x40, ram: false, mutable: false, file: 'main.rs', line: 16, col: 1, expandable: true },
+    { name: 'SCORE', type: 'u16', size: 2, addr: 0x30, ram: true, mutable: true, file: 'main.c', line: 12, col: 1 },
+    { name: 'PALETTE', type: '[u8; 3]', size: 3, addr: 0x40, ram: false, mutable: false, file: 'main.c', line: 16, col: 1, expandable: true },
   ];
 
   it('names a local operand in the frame of the instruction', function () {
@@ -179,11 +179,11 @@ describe('Inline source values', function () {
     assert.strictEqual(inlineSourceValues(twice, 0x8010, symbolmap, symbolsizes, lines, l => text[l - 1], read, 4).get(4), 'i = 5');
   });
   it('draws only the variables of the file whose lines it is given', function () {
-    // `i` is declared at line 2 of other.rs, which this file's line 2 must not pick up
-    const mine = lines.map(l => ({ ...l, path: 'rs8/mine.rs' }));
+    // `i` is declared at line 2 of other.c, which this file's line 2 must not pick up
+    const mine = lines.map(l => ({ ...l, path: 'vendor/mine.c' }));
     const two: SourceVariable[] = [
-      { ...vars[0], file: 'other.rs' },
-      { ...vars[1], file: 'mine.rs' },
+      { ...vars[0], file: 'other.c' },
+      { ...vars[1], file: 'mine.c' },
     ];
     const m = inlineSourceValues(two, 0x8010, symbolmap, symbolsizes, mine, l => text[l - 1], read, 4);
     assert.deepStrictEqual([...m.values()], ['sum = 7']);

@@ -373,13 +373,9 @@ with patch('urllib.request.urlopen', open_url): handler._proxy_to_backend('GET')
 
         for (const tc of WORKSPACE_TOOLCHAINS) {
             if (tc.remote) continue;
-            // toolchains whose binary is built outside the repo and not
-            // present here (e.g. urust without src/worker/wasm/urust.wasm)
-            // are not "local": skip them instead of failing the whole run
-            if (!toolchainProvidesTool(tc.id, TOOL_META[tc.id]?.wasmModule)) {
-                console.log(`    [skip] ${tc.id}: wasm binary not present in this checkout`);
-                continue;
-            }
+            // toolchains whose binary is not present in this checkout are not
+            // "local": skip them instead of failing the whole run
+            if (!toolchainProvidesTool(tc.id, TOOL_META[tc.id]?.wasmModule)) continue;
             for (const lang of tc.languages) {
                 store.reset();
                 const mainFile = getDefaultMainFilename(lang, tc.id, "main");
