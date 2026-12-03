@@ -18,7 +18,20 @@ export function compileUrust(step: BuildStep): BuildStepResult {
     const platform = urustPlatformName(step.platform);
     fixParamsWithDefines(step.path, step.params); // //#flag, //#symbol, //#tooldef
     if (!wasiModule) {
-        wasiModule = new WebAssembly.Module(loadWASMBinary("urust"));
+        try {
+            wasiModule = new WebAssembly.Module(loadWASMBinary("urust"));
+        } catch (e) {
+            // the compiler binary is built outside the repo; when it has not
+            // been copied into src/worker/wasm/urust.wasm, say so instead of
+            // surfacing a raw ENOENT / XHR failure
+            return {
+                errors: [{
+                    line: 0, path: step.path,
+                    msg: "urust toolchain binary not found (src/worker/wasm/urust.wasm) — " +
+                        "copy it from an urust release into src/worker/wasm/ (see c64lp/NOTES.md)",
+                }],
+            };
+        }
     }
     const wasi = new WASIRunner();
     wasi.initSync(wasiModule);

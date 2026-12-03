@@ -11,7 +11,8 @@ import { isOutputResult } from "../../src/common/workertypes";
 import { getDefaultMainFilename, getStarterSourceForToolchain, WORKSPACE_TOOLCHAINS } from "../../src/common/pipeline/workspacetemplates";
 import { installNodeMocks } from "../../src/tools/emutarget";
 import { preload } from "../../src/tools/testlib";
-import { toolRoot } from "../../src/tools/toolroot";
+import { toolRoot, toolchainProvidesTool } from "../../src/tools/toolroot";
+import { TOOL_META } from "../../src/common/toolmeta";
 import { builder, setupNodeEnvironment, store } from "../../src/worker/workerlib";
 import { createWorkspaceRouter, WorkspaceService } from "../../src/worker/server/workspaces";
 import { createC1541Router } from "../../src/worker/server/c1541";
@@ -372,6 +373,13 @@ with patch('urllib.request.urlopen', open_url): handler._proxy_to_backend('GET')
 
         for (const tc of WORKSPACE_TOOLCHAINS) {
             if (tc.remote) continue;
+            // toolchains whose binary is built outside the repo and not
+            // present here (e.g. urust without src/worker/wasm/urust.wasm)
+            // are not "local": skip them instead of failing the whole run
+            if (!toolchainProvidesTool(tc.id, TOOL_META[tc.id]?.wasmModule)) {
+                console.log(`    [skip] ${tc.id}: wasm binary not present in this checkout`);
+                continue;
+            }
             for (const lang of tc.languages) {
                 store.reset();
                 const mainFile = getDefaultMainFilename(lang, tc.id, "main");

@@ -283,3 +283,32 @@ the WASM glue (`chips/wasm/c64.c`) is this project's own code and may be extende
   `mem_info` CSS rules removed from `css/ui.css`, and `hideDebugInfo()` plus
   the now-unused `lastDebugInfo`/`debugCategory` vars and the
   `highlightDifferences` import were cleaned out of `ui.ts`.
+
+## urust toolchain — status & wiring (Wave 2B follow-up)
+
+The fork wires urust (Rust subset for 6502, `rs8` stdlib) end to end:
+toolmeta entry (`wasiFSZip: urust-fs.zip`, `/rs8` includeDirs, generated
+`urustmods.ts`), worker glue (`src/worker/tools/urust.ts` runs the WASI binary
+`urust build ... --platform c64`), parser (`urustparse.ts`), starter template,
+LSP/extension hints, tests.
+
+**Missing artifacts** (built outside the repo, source repo `github.com/sehugg/urust`
+currently not public — 404, no fork/mirror/crates.io copy found):
+- `src/worker/wasm/urust.wasm` — the WASI compiler binary
+- `src/worker/fs/urust-fs.zip` — rs8 sources mounted at `/rs8` for the editor
+  (regenerate `src/common/urustmods.ts` with `npm run gen-urustmods` after changes)
+
+To install when a release is available: copy `urust.wasm` into
+`src/worker/wasm/` and `urust-fs.zip` into `src/worker/fs/`, then
+`npm run gen-urustmods && npm test`.
+
+**Graceful degradation added** (so the missing binary is a clear message, not
+a crash):
+- `toolchainProvidesTool()` in a checkout now checks the `.wasm` actually
+  exists under `toolRoot()` — `8bws list-tools` and the starter-template test
+  skip toolchains whose binary isn't installed (test logs `[skip] urust: ...`).
+- `compileUrust()` catches the load failure and returns a proper WorkerError
+  ("urust toolchain binary not found ... see c64lp/NOTES.md") shown in the IDE.
+- `testurust.ts` already skipped the zip check when absent.
+
+Result: `npm test` 1150 passing / 0 failing (pre-push hook green again).

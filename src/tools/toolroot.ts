@@ -41,5 +41,17 @@ export function toolchainSupportsPlatform(platform: string): boolean {
 
 /** Whether this install has build tool `tool`, or can fetch it (every tool, in a checkout). */
 export function toolchainProvidesTool(tool: string, wasmModule?: string): boolean {
-  return !toolchainHost || toolchainHost.providesTool(tool, wasmModule);
+  if (toolchainHost) return toolchainHost.providesTool(tool, wasmModule);
+  // A checkout normally has every file, but some binaries are built outside
+  // the repo and only copied in when available (e.g. urust.wasm, built from
+  // the urust compiler source): without the .wasm the tool cannot run, so
+  // don't advertise it.
+  if (wasmModule && typeof process !== 'undefined' && process.versions?.node) {
+    try {
+      const fs = require('fs');
+      const path = require('path');
+      return fs.existsSync(path.join(toolRoot(), 'src/worker/wasm', wasmModule + '.wasm'));
+    } catch { /* not on a filesystem (shouldn't happen in node) */ }
+  }
+  return true;
 }
