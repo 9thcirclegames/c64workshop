@@ -19,7 +19,7 @@ when a symbol map is available, so jumps and loads show labels instead
 of raw hex.
 
 When the build has source-line information for a high-level language
-(C, BASIC, Rust, ...), the source line for an instruction is shown above
+(C, C++, Rust), the source line for an instruction is shown above
 it as a comment in a different color:
 
 ```

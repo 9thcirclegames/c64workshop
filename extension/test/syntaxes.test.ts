@@ -62,6 +62,14 @@ describe('6502 grammar', function () {
     assert.equal(scopeOf(g, 'SPEED := 3', 'SPEED'), CONSTANT);
   });
 
+  it('highlights instructions and includes in 64tass sources', function () {
+    assert.equal(scopeOf(g, '    .include "basicheader.tass"', '.include'), DIRECTIVE);
+    assert.equal(scopeOf(g, '    .enc "screen"', '.enc'), DIRECTIVE);
+    assert.equal(scopeOf(g, '    .null $9e, "2061"', '.null'), DIRECTIVE);
+    assert.equal(scopeOf(g, '    lda #$01', 'lda'), OPCODE);
+    assert.equal(scopeOf(g, '    lda #$01', '$01'), 'constant.numeric.hex');
+  });
+
   it('marks index registers and numbers', function () {
     assert.equal(scopeOf(g, '  sta $0200,x', 'x'), REGISTER);
     assert.equal(scopeOf(g, '  sta $0200,x', '$0200'), 'constant.numeric.hex');
@@ -218,15 +226,15 @@ describe('assembler languages', function () {
     assert.deepEqual(ASM_LANGUAGE_CPUS, ASM_LANGUAGES.map((l) => l.cpu));
   });
 
-  it('claim only extensions whose tool uses that CPU style', function () {
-    const style: Record<string, string> = { '8bws-6502': '6502', '8bws-z80': 'z80', '8bws-6809': '6809' };
-    const platform: Record<string, string> = { '8bws-6502': 'nes', '8bws-z80': 'zx', '8bws-6809': 'williams' };
-    for (const lang of ASM_LANGUAGES) {
-      for (const ext of lang.extensions) {
-        const tool = getToolForPlatform(platform[lang.id], `main${ext}`);
-        assert.equal(TOOL_META[tool]?.editorStyle, style[lang.id], `${ext} -> ${tool}`);
-      }
+  it('maps supported C64 assembler extensions to the 6502 style', function () {
+    const lang = ASM_LANGUAGES.find(l => l.id === '8bws-6502')!;
+    for (const ext of ['.dasm', '.ca65', '.xa', '.acme', '.tass', '.64tass']) {
+      assert.ok(lang.extensions.includes(ext), ext);
+      const tool = getToolForPlatform('c64', `main${ext}`);
+      assert.equal(TOOL_META[tool]?.editorStyle, '6502', `${ext} -> ${tool}`);
     }
+    assert.equal(getToolForPlatform('c64', 'main.tass'), '64tass');
+    assert.equal(getToolForPlatform('c64', 'main.64tass'), '64tass');
   });
 
   it('have folding markers that match either case', function () {

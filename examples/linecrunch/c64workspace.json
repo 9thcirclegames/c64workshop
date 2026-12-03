@@ -1,0 +1,30 @@
+{
+  "name": "Linecrunch",
+  "category": "Tutorials: C",
+  "language": "c",
+  "main": "linecrunch.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "LINECRUNCH",
+    "id": "64",
+    "prgName": "LINECRUNCH",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "linecrunch",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

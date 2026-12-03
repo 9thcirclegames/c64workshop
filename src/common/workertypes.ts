@@ -208,10 +208,22 @@ export type Segment = {
   modules?:{name:string, start:number, size:number}[] // each object file's slice, in link order
 };
 
+export type StdioChannel = 'wasm' | 'server';
+
+export interface ToolStdioEntry {
+  channel: StdioChannel;
+  tool: string;
+  command: string;
+  stdout?: string;
+  stderr?: string;
+  exitCode?: number;
+}
+
 export type WorkerResult = WorkerErrorResult | WorkerOutputResult<any> | WorkerUnchangedResult;
 
 export interface WorkerUnchangedResult {
   unchanged: true;
+  stdio?: ToolStdioEntry[]
 }
 
 export interface WorkerErrorResult {
@@ -220,6 +232,52 @@ export interface WorkerErrorResult {
   uppercaseOnly?: boolean
   /** set when a tool crashed rather than rejected the program, for error reports */
   internal?: InternalError & { tool: string, platform: string }
+  stdio?: ToolStdioEntry[]
+}
+
+export interface CrunchReport {
+  tool: 'exomizer';
+  mode: 'sfx' | 'mem';
+  originalSize: number;
+  crunchedSize: number;
+  savedBytes: number;
+  ratio: number;
+  startAddress: number;
+  loadAddress: number;
+  decruncherSysAddress?: number;
+  summary: string;
+  rawOutput?: string;
+}
+
+export interface ArtifactEntry {
+  filename: string;
+  format: 'prg' | 'dbg' | 'vs' | 'd64';
+  mimeType: string;
+  size: number;
+  data: Uint8Array | string;
+  valid: boolean;
+  validationError?: string;
+  description: string;
+}
+
+export interface BuildPipelineReport {
+  assembler: string;
+  crunched: boolean;
+  crunch?: CrunchReport;
+  diskCreated: boolean;
+  diskName?: string;
+  workspaceConfigPath?: string;
+}
+
+export interface BuildArtifacts {
+  basename: string;
+  outputDir?: string;
+  prg: Uint8Array;
+  dbg: string;
+  vs: string;
+  d64?: Uint8Array;
+  entries: ArtifactEntry[];
+  pipeline: BuildPipelineReport;
 }
 
 export interface WorkerOutputResult<T> {
@@ -234,6 +292,9 @@ export interface WorkerOutputResult<T> {
   debuginfo?: {} // optional info
   uppercaseOnly?: boolean
   origin?: number
+  crunch?: CrunchReport
+  artifacts?: BuildArtifacts
+  stdio?: ToolStdioEntry[]
 }
 
 /**

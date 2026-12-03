@@ -13,23 +13,12 @@ function testCompile(browser, platform_id, platform_name) {
     .waitForElementNotVisible('#error_alert')
     .waitForElementNotPresent('.bootbox-alert');
 
-  if (platform_id == 'vcs') {
-    browser.waitForElementVisible('#javatari-screen');
-  } else if (platform_id == 'verilog') {
-    browser.waitForElementVisible('#emuoverlay');
-  } else if (platform_id == 'basic' || platform_id == 'zmachine') {
-    browser.waitForElementVisible('.transcript-line');
-  } else {
-    browser.waitForElementVisible('#emuscreen');
-    browser.waitForElementVisible('.emuvideo');
-    browser.waitForElementVisible('a[href="#memmap"]');
-  }
+  browser.waitForElementVisible('#emuscreen');
+  browser.waitForElementVisible('.emuvideo');
+  browser.waitForElementVisible('a[href="#memmap"]');
 }
 
 function testDebugging(browser, platform_id) {
-  if (platform_id == 'verilog') return;
-  if (platform_id == 'basic') return;
-  if (platform_id == 'zmachine') return;
     // do some debugging
     browser
       .waitForElementVisible('#dbg_go.btn_active')
@@ -61,9 +50,7 @@ function testTourDialog(browser) {
 
 function testInitialLoad(exports, platform_id) {
   exports['load '+platform_id+' none'] = function(browser) {
-    var ext = "";
-    if (platform_id == 'zmachine') ext = '.inf';
-    browser.url(IDEURL + '?platform='+platform_id+"&file=NOEXIST" + ext);
+    browser.url(IDEURL + '?platform='+platform_id+"&file=NOEXIST");
     browser.waitForElementVisible('.bootbox-alert'); // test unknown file alert (TODO: check text)
     browser.waitForElementNotVisible('#error_alert'); // but it will build anyway
     testTourDialog(browser);
@@ -91,29 +78,4 @@ function testPlatform(exports, platform_id, platform_name, numPresets) {
 var ex = module.exports;
 ex['@tags'] = []
 
-//testPlatform(ex, 'williams', 'Williams', 4);
-//testPlatform(ex, 'pce', 'PC Engine', 2);
-testPlatform(ex, 'atari8-5200', 'Atari 5200', 3);
-testPlatform(ex, 'cpc.6128', 'Amstrad CPC6128', 8);
-
-testPlatform(ex, 'vcs', 'Atari 2600', 36);
-testPlatform(ex, 'nes', 'NES', 30);
-testPlatform(ex, 'vicdual', 'VIC Dual', 7);
-testPlatform(ex, 'mw8080bw', 'Midway 8080', 3);
-testPlatform(ex, 'galaxian-scramble', 'Galaxian/Scramble', 2);
-testPlatform(ex, 'vector-z80color', 'Atari Color Vector (Z80)', 3);
-testPlatform(ex, 'williams-z80', 'Williams (Z80)', 3);
-// TODO testPlatform(ex, 'sound_williams-z80', 'Williams Sound (Z80)', 1);
-testPlatform(ex, 'coleco', 'ColecoVision', 12);
-//testPlatform(ex, 'sms-sg1000-libcv', 'Sega SG-1000', 3);
-testPlatform(ex, 'sms-sms-libcv', 'Sega Master System', 2);
-testPlatform(ex, 'atari7800', 'Atari 7800', 4);
-testPlatform(ex, 'astrocade', 'Bally Astrocade', 12);
-testPlatform(ex, 'verilog', 'Verilog', 33);
-testPlatform(ex, 'apple2', 'Apple ][+', 10);
-testPlatform(ex, 'basic', 'BASIC', 10);
-testPlatform(ex, 'zmachine', 'Z-Machine', 19);
-testPlatform(ex, 'msx', 'MSX', 5);
-//testPlatform(ex, 'zx', 'ZX', 3);
 testPlatform(ex, 'c64', 'Commodore 64', 16);
-testPlatform(ex, 'atari8-800', 'Atari 800', 9);

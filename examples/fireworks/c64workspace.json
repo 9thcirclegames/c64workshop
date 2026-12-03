@@ -1,0 +1,30 @@
+{
+  "name": "Fireworks (Oscar64)",
+  "category": "Examples: C++ & SDCC",
+  "language": "cpp",
+  "main": "particles.cpp",
+  "assembler": "oscar64",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "FIREWORKS",
+    "id": "64",
+    "prgName": "PARTICLES",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "particles",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

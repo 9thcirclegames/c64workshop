@@ -1,18 +1,19 @@
 {
-  "name": "8bitworkshop",
+  "name": "c64workshop",
   "version": "4.0.0",
   "author": "Steven Hugg",
   "category": "Development",
-  "description": "8bitworkshop.com retro programming IDE",
+  "description": "C64 Workshop retro programming IDE",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/8bitworkshop/8bitworkshop.git"
+    "url": "git+https://github.com/9thcirclegames/c64workshop.git"
   },
   "license": "GPL-3.0",
   "bin": {
     "8bws": "./gen/tools/8bws.js"
   },
   "dependencies": {
+    "@9thcirclegames/brand-web": "4.0.1",
     "@codemirror/commands": "^6.10.2",
     "@codemirror/lang-markdown": "^6.5.0",
     "@codemirror/lang-rust": "^6.0.2",
@@ -25,14 +26,17 @@
     "@vscode/debugadapter": "^1.68.0",
     "@vscode/debugprotocol": "^1.68.0",
     "atob": "^2.1.x",
+    "binary-parser": "^2.3.0",
     "binaryen": "^101.0.0",
     "btoa": "^1.2.x",
     "clipboard": "^2.0.6",
     "codemirror": "^6.0.2",
     "dompurify": "^3.1.7",
+    "fast-xml-parser": "^5.12.0",
     "file-saver": "^2.0.5",
     "jszip": "^3.7.0",
     "localforage": "^1.9.0",
+    "lucide": "1.70.0",
     "minisearch": "^7.2.0",
     "mousetrap": "^1.6.5",
     "octokat": "^0.10.0",
@@ -93,7 +97,7 @@
     "tslint": "tsc --build -noEmit tsconfig.json test/tsconfig.json",
     "esbuild": "node scripts/build.mjs",
     "esbuild-clean": "rm -rf ./gen",
-    "server": "npm run esbuild -- server && rm -fr ./server-root/sessions && node gen/server/server.js",
+    "server": "npm run esbuild -- server && rm -fr ./server-root/sessions && mkdir -p ./server-root/sessions && node gen/server/server.js",
     "test-one": "NODE_PATH=$(pwd) mocha --recursive --timeout 60000",
     "test-node": "NODE_PATH=$(pwd) mocha --parallel --require mocha-suppress-logs --recursive --timeout 60000 test/cli gen/test",
     "test-profile": "NODE_PATH=$(pwd) mocha --recursive --timeout 60000 --prof test/cli gen/test",
@@ -101,14 +105,12 @@
     "test-platforms": "NODE_PATH=$(pwd) mocha --timeout 60000 test/cli/testplatforms.js",
     "test-cli": "NODE_PATH=$(pwd) mocha --timeout 60000 test/cli/testcli.js",
     "test-services": "NODE_PATH=$(pwd) mocha --timeout 60000 test/services",
-    "test-verilog": "NODE_PATH=$(pwd) mocha --timeout 60000 test/verilog/testverilog.js",
     "test-extension": "cd extension && npm run assets-quick && npm run test",
     "test-web-quick": "nightwatch -e chrome test/web/testembed.js",
     "test-web-firefox": "nightwatch -e firefox test/web/testembed.js",
     "test-web-all": "nightwatch -e chrome test/web",
     "test-web-all-firefox": "nightwatch -e firefox test/web",
     "fuzzbasic": "jsfuzz gen/common/basic/fuzz.js ~/basic/corpus/ --versifier false",
-    "fuzzhdl": "jsfuzz -r binaryen gen/common/hdl/fuzz.js ~/verilator/corpus/ --versifier false",
     "cli": "node gen/tools/8bws.js",
     "buildpresets": "NODE_PATH=$(pwd) node gen/tools/buildpresets.js",
     "compatcheck": "NODE_PATH=$(pwd) node gen/tools/compatcheck.js",
@@ -120,18 +122,19 @@
     "mkdoc": "typedoc --out web/jsdoc src/common/"
   },
   "keywords": [
+    "c64",
+    "commodore64",
     "8bit",
     "ide",
     "retrodev",
-    "6502",
-    "z80"
+    "6502"
   ],
   "bugs": {
-    "url": "https://github.com/8bitworkshop/8bitworkshop/issues"
+    "url": "https://github.com/9thcirclegames/c64workshop/issues"
   },
-  "homepage": "https://github.com/8bitworkshop/8bitworkshop#readme",
+  "homepage": "https://github.com/9thcirclegames/c64workshop#readme",
   "build": {
-    "appId": "com.8bitworkshop.ide",
+    "appId": "it.9thcircle.c64workshop",
     "icon": "meta/icons/8bitworkshop-icon-1024.png",
     "copyright": "Copyright (c) 2023 Puzzling Plans LLC",
     "linux": {

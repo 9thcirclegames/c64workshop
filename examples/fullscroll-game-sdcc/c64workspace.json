@@ -1,0 +1,30 @@
+{
+  "name": "Full-Scrolling Game (SDCC)",
+  "category": "Examples: C++ & SDCC",
+  "language": "c",
+  "main": "fullscrollgame-sdcc.c",
+  "assembler": "sdcc",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "FULLSCROLL GAME",
+    "id": "64",
+    "prgName": "FULLSCROLLGAME-S",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "fullscrollgame-sdcc",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

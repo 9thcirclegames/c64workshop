@@ -94,6 +94,10 @@ export const parserRegistry: Record<string, ParserRegistryEntry> = {
     language: markdown(),
     parser: null
   },
+  json: {
+    language: lang_c.c(),
+    parser: null
+  },
   // Tier C - no parser available
   '6809': {
     language: null,
@@ -104,10 +108,6 @@ export const parserRegistry: Record<string, ParserRegistryEntry> = {
     parser: null
   },
   gas: {
-    language: null,
-    parser: null
-  },
-  ecs: {
     language: null,
     parser: null
   }

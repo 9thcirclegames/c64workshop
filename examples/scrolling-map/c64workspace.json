@@ -1,0 +1,30 @@
+{
+  "name": "Scrolling Map",
+  "category": "Examples: Games & Demos (C)",
+  "language": "c",
+  "main": "scrollingmap1.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "SCROLLING MAP",
+    "id": "64",
+    "prgName": "SCROLLINGMAP1",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "scrollingmap1",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

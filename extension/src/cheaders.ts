@@ -9,6 +9,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as zlib from 'zlib';
 import { TOOL_META, getSharedFileSystemName, getIncludeDirs } from '../../src/common/toolmeta';
+import { getRootBasePlatform } from '../../src/common/util';
 import { PLATFORM_PARAMS } from '../../src/worker/platforms';
 
 export interface PackageFile { path: string; data: Buffer; }
@@ -112,7 +113,7 @@ export interface ClangConfig {
 export function clangConfig(tool: string, platform: string, dirs: {
   headerDir: string; shimDir: string; sourceDir: string;
 }): ClangConfig | undefined {
-  const params: any = (PLATFORM_PARAMS as any)[platform] || {};
+  const params: any = (PLATFORM_PARAMS as any)[platform] || (PLATFORM_PARAMS as any)[getRootBasePlatform(platform)] || {};
   const defines = ['__8BITWORKSHOP__', ...(params.define || [])];
   // the worker stages the platform's lib directory (extra_compile_files) in
   // the build directory, next to the source; extractHeaders() puts it in /lib
@@ -140,7 +141,7 @@ export function clangConfig(tool: string, platform: string, dirs: {
     };
   }
   if (tool === 'sdcc') {
-    const cpu = params.arch === 'gbz80' ? 'gbz80' : 'z80';
+    const cpu = params.arch === '6502' ? 'mos6502' : params.arch === 'gbz80' ? 'gbz80' : 'z80';
     const version = (TOOL_META.sdcc.version || '').split('.');
     return {
       target: 'msp430', std: 'gnu99',

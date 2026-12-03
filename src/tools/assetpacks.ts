@@ -12,7 +12,7 @@ import { ASSET_EXCLUDE, UNREVIEWED_TOOLS } from './exclusions';
 export { ASSET_EXCLUDE, UNREVIEWED_TOOLS, UNSUPPORTED_PLATFORMS } from './exclusions';
 
 /** Repo directories the packs are made from (git-tracked files only). */
-export const ASSET_DIRS = ['src/worker/wasm', 'src/worker/fs', 'src/worker/asmjs', 'src/worker/lib', 'presets', 'res'];
+export const ASSET_DIRS = ['src/worker/wasm', 'src/worker/fs', 'src/worker/asmjs', 'src/worker/lib', 'examples', 'res'];
 
 /** True if a pack file belongs to a tool whose license is not cleared. */
 export function isUnreviewedFile(file: string): boolean {
@@ -71,10 +71,9 @@ const CC65_FILES_RE = /^src\/worker\/(wasm\/(cc65|ca65|ld65|fastbasic-int|fastba
 const SDCC_FILES_RE = /^src\/worker\/(wasm\/(sdcc|sdasz80|sdasgb|sdldz80)\.(js|wasm)|fs\/fssdcc\.[^/]+)$/;
 
 /**
- * Tool ids that need the cc65 pack: cc65 itself, and the tools that hand their
- * output to ca65 (`nexttool` in src/worker/tools: fastbasic, ecs).
+ * Tool ids that need the cc65 pack.
  */
-export const CC65_TOOLS = ['cc65', 'ca65', 'ld65', 'fastbasic', 'ecs'];
+export const CC65_TOOLS = ['cc65', 'ca65', 'ld65'];
 /** Tool ids whose files are in the sdcc pack (and the extra pack too, for 4.x). */
 export const SDCC_PACK_TOOLS = [...SDCC_TOOLS, 'sdldz80', 'sdld6808'];
 

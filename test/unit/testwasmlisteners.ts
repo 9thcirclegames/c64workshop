@@ -14,12 +14,12 @@ describe("emscripten process listeners", function () {
   });
 
   it("stay flat across builds", async function () {
-    await preload('ca65', 'nes');
+    await preload('cc65', 'c64');
     const before = counts();
     for (let i = 0; i < 12; i++) {
       const result = await compile({
-        tool: 'ca65', platform: 'nes', path: 'main.s',
-        code: `\t.export _main\n\t.segment "CODE"\n_main:\tlda #${i}\n\trts\n`,
+        tool: 'cc65', platform: 'c64', path: 'main.c',
+        code: `int main(void) { return ${i}; }\n`,
       });
       assert.ok(result.errors === undefined || result.errors.length === 0, JSON.stringify(result.errors));
     }

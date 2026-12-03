@@ -1,0 +1,30 @@
+{
+  "name": "23 Matches",
+  "category": "Examples: Games & Demos (C)",
+  "language": "c",
+  "main": "23matches.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "23 MATCHES",
+    "id": "64",
+    "prgName": "23MATCHES",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "23matches",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

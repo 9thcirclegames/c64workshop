@@ -1,0 +1,30 @@
+{
+  "name": "Up, Up and Away",
+  "category": "Examples: Games & Demos (C)",
+  "language": "c",
+  "main": "upandaway.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "UP AND AWAY",
+    "id": "64",
+    "prgName": "UPANDAWAY",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "upandaway",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "name": "Sprite Collision (SDCC)",
+  "category": "Tutorials: Other Languages",
+  "language": "c",
+  "main": "sprite_collision-sdcc.c",
+  "assembler": "sdcc",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "SPRITE COLLISION",
+    "id": "64",
+    "prgName": "SPRITE_COLLISION",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "sprite_collision-sdcc",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

@@ -19,8 +19,6 @@ Activity is drawn in color by operation type:
 | Blue | Memory write |
 | Teal | I/O read |
 | Magenta | I/O write |
-| Yellow | DMA/VRAM read |
-| Light blue | DMA/VRAM write |
 | Bright green | Interrupt |
 | White | Illegal / error |
 | Pink | Wait |
@@ -32,4 +30,3 @@ The view shows a complete frame, and might be incomplete during debugging.
 Hovering the map shows the routines and operations that touched that
 address, including the program counter that performed each access and
 any associated value.
-

@@ -1,0 +1,30 @@
+{
+  "name": "Side-Scrolling Game",
+  "category": "Examples: Games & Demos (C)",
+  "language": "c",
+  "main": "side_scroller.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "SIDE SCROLLER",
+    "id": "64",
+    "prgName": "SIDE_SCROLLER",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "side_scroller",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

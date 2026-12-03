@@ -1,8 +1,9 @@
 import assert from "assert";
 import { describe, it } from "mocha";
-import { FileProvider, buildWorkerMessage, candidatePaths, mergeSegments, resolveDependencies } from "../../src/common/projectcore";
+import { FileProvider, buildWorkerMessage, candidatePaths, mergeSegments, resolveDependencies, resolveWorkspaceDiskFiles } from "../../src/common/projectcore";
 import { getToolForPlatform } from "../../src/common/toolselect";
 import { FileData } from "../../src/common/workertypes";
+import { CodeProject } from "../../src/ide/project";
 
 class MemFiles implements FileProvider {
   reads: string[] = [];
@@ -71,6 +72,30 @@ describe('projectcore.resolveDependencies', () => {
     assert.deepStrictEqual(candidatePaths('x.h', 'main.c'), ['x.h']);
     assert.deepStrictEqual(candidatePaths('x.h', 'a/main.c'), ['a/x.h', 'x.h']);
   });
+
+  it('loads workspace disk files without a source directive', async () => {
+    const files = new MemFiles({ 'assets/level.bin': new Uint8Array([1, 2, 3]) });
+    const deps = [];
+    await resolveWorkspaceDiskFiles(files, JSON.stringify({ disk: { enabled: true, files: ['assets/level.bin'] } }), deps);
+    assert.deepStrictEqual(deps.map(d => [d.path, d.filename, d.link]), [['assets/level.bin', 'assets/level.bin', false]]);
+    await resolveWorkspaceDiskFiles(files, JSON.stringify({ disk: { enabled: true, files: ['assets/level.bin'] } }), deps);
+    assert.strictEqual(deps.length, 1);
+  });
+
+  it('sends disk files from the IDE project filesystem to the worker', async () => {
+    const files = new MemFiles({ 'assets/level.bin': new Uint8Array([1, 2, 3]) });
+    const messages = [];
+    const project = new CodeProject({ postMessage: message => messages.push(message) }, 'c64',
+      { getToolForFilename: c64tool }, {
+        getFileData: path => files.readFile(path), async setFileData() {}, onFileSystemUpdate() {},
+      });
+    project.mainPath = 'src/main.tass';
+    project.filedata['src/main.tass'] = '* = $0801\n rts\n';
+    project.filedata['c64workspace.json'] = JSON.stringify({ assembler: '64tass', disk: { enabled: true, files: ['assets/level.bin'] } });
+    await project.sendBuild();
+    const build = messages.find(message => message.buildsteps);
+    assert.ok(build.updates.some(update => update.path === 'assets/level.bin'));
+  });
 });
 
 describe('projectcore.buildWorkerMessage', () => {
@@ -117,6 +142,15 @@ describe('projectcore.buildWorkerMessage', () => {
     }, []);
     assert.deepStrictEqual(msg.buildsteps[0].symbols, { compile: ['X=1'] });
     assert.deepStrictEqual(msg.setitems, [{ key: 'k', value: {} }]);
+  });
+
+  it('uses the source assembler directive before the workspace tool', () => {
+    const config = { path: 'c64workspace.json', filename: 'c64workspace.json', link: false,
+      data: JSON.stringify({ assembler: 'remote:llvm-mos' }) };
+    const { msg, preloads } = buildWorkerMessage({ mainPath: 'main.tass',
+      mainData: ';#assembler 64tass\n* = $0801\n rts\n', platformId: 'c64', getToolForFilename: c64tool }, [config]);
+    assert.strictEqual(msg.buildsteps[0].tool, '64tass');
+    assert.deepStrictEqual(preloads, ['64tass']);
   });
 });
 

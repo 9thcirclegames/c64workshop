@@ -1,73 +1,179 @@
 import assert from "assert";
+import fs from "fs";
+import os from "os";
+import path from "path";
 import { describe, it } from "mocha";
-import * as fs from "fs";
 import { getToolForFilename } from "../../src/tools/testlib";
 import { getToolForPlatform, getToolSelector } from "../../src/common/toolselect";
 import { installNodeMocks } from "../../src/tools/emutarget";
 import { PLATFORMS } from "../../src/common/emu";
+import { resolve1541RomPath } from "../../src/common/contract";
+import { extractPrgEntryPoint } from "../../src/machine/vc64";
+import { TOOL_META } from "../../src/common/toolmeta";
+import { TOOLS } from "../../src/worker/workerlib";
 
-// The CLI picks the tool for every file of a build the way the IDE's platform
-// objects do (the getToolForFilename members in src/platform/*.ts). It gets
-// there from the platform's arch, so an arch the table doesn't name would send
-// that platform's linked files to the fallback -- sdcc, for a z80 -- and the
-// build would fail on the second file rather than the first.
-describe('tool selection by platform', () => {
-    it('should use the 6502 tools for the PC Engine', () => {
-        assert.strictEqual(getToolForFilename('pcegfx.c', 'pce'), 'cc65');
-        assert.strictEqual(getToolForFilename('pcegfx_tia.s', 'pce'), 'ca65');
-    });
-    it('should use the ARM tools for arm32', () => {
-        assert.strictEqual(getToolForFilename('serialout.c', 'arm32'), 'armtcc');
-        assert.strictEqual(getToolForFilename('boot.vasm', 'arm32'), 'vasmarm');
-        assert.strictEqual(getToolForFilename('boot.armips', 'arm32'), 'armips');
-    });
-    it('should use the tools of the other architectures', () => {
-        assert.strictEqual(getToolForFilename('main.c', 'c64'), 'cc65');
-        assert.strictEqual(getToolForFilename('main.c', 'coleco'), 'sdcc');
-        assert.strictEqual(getToolForFilename('main.c', 'williams'), 'cmoc');
-        assert.strictEqual(getToolForFilename('main.c', 'x86'), 'smlrc');
-        assert.strictEqual(getToolForFilename('main.v', 'verilog'), 'verilator');
-    });
-});
+describe('C64 tool selection', () => {
+    const cases: Record<string, string> = {
+        'main.c': 'cc65', 'main-sdcc.c': 'sdcc', 'main.sdcc': 'sdcc',
+        'main.s': 'ca65', 'main.ca65': 'ca65', 'main.dasm': 'dasm',
+        'main.acme': 'acme', 'main.xa': 'xa', 'main.wiz': 'wiz',
+        'main.cpp': 'oscar64', 'main.o64': 'oscar64', 'main.rs': 'urust',
+        'main-llvm.c': 'remote:llvm-mos', 'main.inc': 'dasm',
+    };
 
-// Every platform object answers getToolForFilename from the shared table
-// (src/common/toolselect.ts), so the IDE and the CLI can't disagree.
-describe('tool selection table', () => {
-    const EXTS = ['.c', '.h', '.s', '.a', '.asm', '.inc', '.ca65', '.dasm', '.acme', '.xa', '.wiz', '.ecs',
-        '.cpp', '.cc', '.o64', '.bb', '.bas', '.fb', '.cc2600', '.cc7800', '.c78', '.lnk', '.nesasm',
-        '-llvm.c', '.z', '.ns', '.scc', '.sgb', '.xasm', '.lwasm', '.vasm', '.armips', '.v', '.ice',
-        '.dg', '.inf'];
-
-    it('should agree with every platform object', async () => {
-        installNodeMocks();
-        for (const entry of fs.readdirSync('src/platform')) {
-            if (!entry.endsWith('.ts') || entry.startsWith('_')) continue;
-            try { await import('../../src/platform/' + entry.replace(/\.ts$/, '')); } catch (e) { }
-        }
-        const diffs: string[] = [];
-        let checked = 0;
-        for (const id of Object.keys(PLATFORMS)) {
-            let plat: any;
-            try { plat = new PLATFORMS[id](null); } catch (e) { continue; }
-            if (!plat.getToolForFilename) continue;
-            assert.ok(getToolSelector(id), `platform ${id} is not in the tool table`);
-            checked++;
-            for (const ext of EXTS) {
-                const fn = 'main' + ext;
-                const want = plat.getToolForFilename(fn), got = getToolForPlatform(id, fn);
-                if (want !== got) diffs.push(`${id} ${fn}: platform=${want} table=${got}`);
+    it('uses the same tools in CLI and shared selection', () => {
+        for (const [file, tool] of Object.entries(cases)) {
+            assert.strictEqual(getToolForFilename(file, 'c64'), tool, file);
+            for (const id of ['c64', 'c64.wasm', 'c64.vc64']) {
+                assert.ok(getToolSelector(id), id);
+                assert.strictEqual(getToolForPlatform(id, file), tool, `${id}: ${file}`);
             }
         }
-        assert.ok(checked > 40, 'checked ' + checked + ' platforms');
-        assert.deepStrictEqual(diffs, []);
     });
 
-    it('should cover the platforms the old CLI table got wrong', () => {
-        assert.strictEqual(getToolForPlatform('atari7800', 'game.c78'), 'cc7800');
-        assert.strictEqual(getToolForPlatform('exidy', 'main.c'), 'cc65');
-        assert.strictEqual(getToolForPlatform('channelf', 'main.c'), 'cc65');
-        assert.strictEqual(getToolForPlatform('vcs', 'game-llvm.c'), 'remote:llvm-mos');
-        assert.strictEqual(getToolForPlatform('williams-z80', 'main.c'), 'sdcc');
-        assert.strictEqual(getToolForPlatform('williams', 'main.c'), 'cmoc');
+    it('does not advertise the Atari ECS tool for C64', () => {
+        assert.strictEqual(TOOL_META['ecs'], undefined);
+        assert.strictEqual(TOOLS['ecs'], undefined);
+        assert.notStrictEqual(getToolForPlatform('c64', 'main.ecs'), 'ecs');
+    });
+
+    it('agrees with each C64 platform object and removes c64.mame', async () => {
+        installNodeMocks();
+        await import('../../src/platform/c64');
+        assert.strictEqual(PLATFORMS['c64.mame'], undefined);
+        for (const id of ['c64', 'c64.wasm', 'c64.vc64']) {
+            const platform: any = new PLATFORMS[id](null);
+            for (const [file, tool] of Object.entries(cases)) {
+                assert.strictEqual(platform.getToolForFilename(file), tool, `${id}: ${file}`);
+            }
+            assert.ok(!platform.getDefaultExtensions().includes('.ecs'), id);
+        }
+    });
+
+    it('exposes the expected tool/panel capabilities for Chips vs VirtualC64', async () => {
+        installNodeMocks();
+        await import('../../src/platform/c64');
+        const chips: any = new PLATFORMS['c64'](null);
+        const vc64: any = new PLATFORMS['c64.vc64'](null);
+
+        assert.strictEqual(chips.getPlatformName(), 'Commodore 64 (Chips)');
+        assert.strictEqual(vc64.getPlatformName(), 'Commodore 64 (VirtualC64)');
+
+        // Shared inspection capabilities (Memory Browser, Disassembly, Memory Map, Debug Tree, symbol inspect)
+        for (const p of [chips, vc64]) {
+            assert.strictEqual(typeof p.readAddress, 'function');
+            assert.strictEqual(typeof p.disassemble, 'function');
+            assert.strictEqual(typeof p.getMemoryMap, 'function');
+            assert.strictEqual(typeof p.getDebugTree, 'function');
+            assert.strictEqual(typeof p.inspect, 'function');
+        }
+
+        // Cycle-stepped capabilities are present on Chips and absent on VirtualC64
+        assert.strictEqual(typeof chips.saveState, 'function');
+        assert.strictEqual(typeof chips.step, 'function');
+        assert.strictEqual(typeof chips.stepBack, 'function');
+        assert.strictEqual(typeof chips.runEval, 'function');
+        assert.strictEqual(vc64.saveState, undefined);
+        assert.strictEqual(vc64.step, undefined);
+        assert.strictEqual(vc64.stepBack, undefined);
+        assert.strictEqual(vc64.runEval, undefined);
+        assert.strictEqual(vc64.startProbing, undefined);
+
+        // VirtualC64 decodes BASIC SYS entry points and disassembles 6502 bytes.
+        const samplePrg = new Uint8Array([
+            0x01, 0x08, 0x0b, 0x08, 0x0a, 0x00, 0x9e, 0x32, 0x30, 0x36, 0x31, 0x00, 0x00, 0x00,
+            0xa9, 0x42, 0x60,
+        ]);
+        assert.strictEqual(extractPrgEntryPoint(samplePrg), 2061);
+        assert.strictEqual(extractPrgEntryPoint(samplePrg, 0x0801), 2061);
+        const read = (a: number) => samplePrg[a - 0x0801 + 2] || 0;
+        const dis = vc64.disassemble(2061, read);
+        assert.strictEqual(dis.line, 'LDA #$42');
+        await assert.rejects(vc64.start(), /requires a browser display/);
+    });
+
+    it('shares an in-flight drive ROM request with the first build', async () => {
+        installNodeMocks();
+        await import('../../src/platform/c64');
+        const platform: any = new PLATFORMS['c64.vc64'](null);
+        const previousFetch = globalThis.fetch;
+        let release: (value: any) => void;
+        let requests = 0;
+        (globalThis as any).fetch = () => {
+            requests++;
+            return new Promise(resolve => { release = resolve; });
+        };
+        try {
+            const first = platform.probeServer1541Rom();
+            const second = platform.probeServer1541Rom();
+            assert.strictEqual(requests, 1);
+            release({ ok: true, json: async () => ({ ok: true, dataBase64: 'AQID' }) });
+            assert.deepStrictEqual(Array.from(await first), [1, 2, 3]);
+            assert.deepStrictEqual(Array.from(await second), [1, 2, 3]);
+        } finally {
+            globalThis.fetch = previousFetch;
+        }
+    });
+
+    it('retries an unavailable drive ROM on a later build', async () => {
+        installNodeMocks();
+        await import('../../src/platform/c64');
+        const platform: any = new PLATFORMS['c64.vc64'](null);
+        const previousFetch = globalThis.fetch;
+        let requests = 0;
+        (globalThis as any).fetch = async () => {
+            requests++;
+            return requests === 1 ? { ok: false } : { ok: true, json: async () => ({ ok: true, dataBase64: 'AQID' }) };
+        };
+        try {
+            assert.strictEqual(await platform.probeServer1541Rom(), null);
+            assert.deepStrictEqual(Array.from(await platform.probeServer1541Rom()), [1, 2, 3]);
+            assert.strictEqual(requests, 2);
+        } finally {
+            globalThis.fetch = previousFetch;
+        }
+    });
+
+    it('recognizes changed and removed disk images', async () => {
+        installNodeMocks();
+        await import('../../src/platform/c64');
+        const platform: any = new PLATFORMS['c64.vc64'](null);
+        assert.strictEqual(platform.setDiskImage(new Uint8Array([1, 2])), true);
+        assert.strictEqual(platform.setDiskImage(new Uint8Array([1, 2])), false);
+        assert.strictEqual(platform.setDiskImage(new Uint8Array([1, 3])), true);
+        assert.strictEqual(platform.setDiskImage(null), true);
+        assert.strictEqual(platform.setDiskImage(null), false);
+    });
+
+    it('sends raw assembler output to VirtualC64 with a PRG load header', async () => {
+        installNodeMocks();
+        await import('../../src/platform/c64');
+        const platform: any = new PLATFORMS['c64.vc64'](null);
+        let received: Uint8Array;
+        const host = {
+            whenReady: async () => {},
+            setMuted: () => {},
+            has1541ROM: () => true,
+            isRunning: () => true,
+            loadProgram: async (bytes: Uint8Array) => { received = bytes; return { mode: 'prg' }; },
+        };
+        platform.iframe = { contentWindow: { vc64Host: host } };
+        await platform.loadROM('test', new Uint8Array([0xa9, 0x42, 0x60]), 0x1000);
+        assert.deepStrictEqual(Array.from(received), [0x00, 0x10, 0xa9, 0x42, 0x60]);
+        assert.strictEqual(platform.getOriginPC(), 0x1000);
+    });
+
+    it('resolves valid 16KB 1541 ROM files and rejects invalid sizes', () => {
+        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'c64ws-1541-test-'));
+        try {
+            const validPath = path.join(tmpDir, '1541.rom');
+            const invalidPath = path.join(tmpDir, 'bad.rom');
+            fs.writeFileSync(validPath, Buffer.alloc(0x4000, 0xff));
+            fs.writeFileSync(invalidPath, Buffer.alloc(1234, 0xff));
+            assert.strictEqual(resolve1541RomPath(validPath), validPath);
+            assert.strictEqual(resolve1541RomPath(invalidPath), null);
+        } finally {
+            fs.rmSync(tmpDir, { recursive: true, force: true });
+        }
     });
 });

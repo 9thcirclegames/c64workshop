@@ -1,0 +1,222 @@
+{
+  // Workspace multi-root di C64 Workshop.
+  // La prima cartella è la radice del repository; le successive sono scorciatoie
+  // con prefisso emoji per navigare rapidamente i sottosistemi principali nell'Explorer.
+  "folders": [
+    { "name": "🏠 c64workshop · root", "path": "." },
+    { "name": "🖥️ IDE (src/ide)", "path": "src/ide" },
+    { "name": "⚙️ Worker & Toolchains (src/worker)", "path": "src/worker" },
+    { "name": "🕹️ C64 Platform (src/platform)", "path": "src/platform" },
+    { "name": "📦 Common & Contracts (src/common)", "path": "src/common" },
+    { "name": "🛠️ CLI & Tools (src/tools)", "path": "src/tools" },
+    { "name": "🎮 Presets C64", "path": "presets/c64" },
+    { "name": "🐳 Docker", "path": "docker" },
+    { "name": "🧩 VS Code Extension", "path": "extension" },
+    { "name": "🧪 Tests", "path": "test" },
+    { "name": "📚 Docs", "path": "src/docs" }
+  ],
+  "settings": {
+    // ── TypeScript ────────────────────────────────────────────────
+    "typescript.tsdk": "node_modules/typescript/lib",
+
+    // ── Explorer & Search ─────────────────────────────────────────
+    "files.exclude": {
+      "**/.DS_Store": true,
+      "**/tmp": true,
+      "**/server-root": true
+    },
+    "search.exclude": {
+      "**/node_modules": true,
+      "**/gen": true,
+      "**/tmp": true,
+      "**/server-root": true,
+      "**/tests_output": true,
+      "**/test/output": true,
+      "**/*.prg": true,
+      "**/*.d64": true,
+      "**/*.vs": true,
+      "**/*.dbg": true
+    },
+    "files.watcherExclude": {
+      "**/node_modules/**": true,
+      "**/gen/**": true,
+      "**/tmp/**": true,
+      "**/server-root/**": true,
+      "**/tests_output/**": true,
+      "**/test/output/**": true
+    },
+
+    // ── Associazioni file ─────────────────────────────────────────
+    "files.associations": {
+      "*.dasm": "8bws-6502",
+      "*.ca65": "8bws-6502",
+      "*.xa": "8bws-6502",
+      "*.acme": "8bws-6502",
+      "*.tass": "8bws-6502",
+      "*.64tass": "8bws-6502"
+    },
+
+    // ── Editor ────────────────────────────────────────────────────
+    "editor.rulers": [100],
+    "[makefile]": {
+      "editor.insertSpaces": false
+    },
+
+    // ── Terminal ──────────────────────────────────────────────────
+    "terminal.integrated.defaultProfile.osx": "zsh"
+  },
+  "tasks": {
+    "version": "2.0.0",
+    "options": {
+      "cwd": "${workspaceFolder:🏠 c64workshop · root}"
+    },
+    "presentation": {
+      "reveal": "always",
+      "panel": "shared",
+      "clear": true
+    },
+    "tasks": [
+      {
+        "label": "🚀 up",
+        "detail": "Avvia lo stack Docker Compose (web IDE :8000 + tool server :3009)",
+        "type": "shell",
+        "command": "make up",
+        "problemMatcher": []
+      },
+      {
+        "label": "🛑 down",
+        "detail": "Ferma e rimuove i container dello stack Docker Compose",
+        "type": "shell",
+        "command": "make down",
+        "problemMatcher": []
+      },
+      {
+        "label": "♻️ restart",
+        "detail": "Riavvia lo stack Docker Compose",
+        "type": "shell",
+        "command": "make restart",
+        "problemMatcher": []
+      },
+      {
+        "label": "📜 logs",
+        "detail": "Segue i log dei container (web + server)",
+        "type": "shell",
+        "command": "make logs",
+        "problemMatcher": [],
+        "presentation": {
+          "reveal": "always",
+          "panel": "dedicated",
+          "clear": false
+        }
+      },
+      {
+        "label": "📊 ps",
+        "detail": "Mostra lo stato dei container Docker Compose",
+        "type": "shell",
+        "command": "make ps",
+        "problemMatcher": []
+      },
+      {
+        "label": "🐚 shell",
+        "detail": "Apre una shell interattiva nel container devbox",
+        "type": "shell",
+        "command": "make shell",
+        "problemMatcher": [],
+        "presentation": {
+          "reveal": "always",
+          "panel": "dedicated",
+          "clear": false
+        }
+      },
+      {
+        "label": "🔨 build",
+        "detail": "Build completa della piattaforma nel container (grammatiche, TypeScript, bundle, asset)",
+        "type": "shell",
+        "command": "make build",
+        "problemMatcher": ["$tsc"],
+        "group": { "kind": "build", "isDefault": true }
+      },
+      {
+        "label": "🔍 typecheck",
+        "detail": "Controllo dei tipi TypeScript nel container",
+        "type": "shell",
+        "command": "make typecheck",
+        "problemMatcher": ["$tsc"]
+      },
+      {
+        "label": "🧪 test",
+        "detail": "Esegue la suite di test completa nel container (Mocha)",
+        "type": "shell",
+        "command": "make test",
+        "problemMatcher": [],
+        "group": { "kind": "test", "isDefault": true }
+      },
+      {
+        "label": "🧪 test-cli",
+        "detail": "Esegue i test della CLI 8bws nel container",
+        "type": "shell",
+        "command": "make test-cli",
+        "problemMatcher": [],
+        "group": "test"
+      },
+      {
+        "label": "🧪 test-platforms",
+        "detail": "Esegue i test di emulazione C64 nel container",
+        "type": "shell",
+        "command": "make test-platforms",
+        "problemMatcher": [],
+        "group": "test"
+      },
+      {
+        "label": "🧪 test-worker",
+        "detail": "Esegue i test delle toolchain nel worker nel container",
+        "type": "shell",
+        "command": "make test-worker",
+        "problemMatcher": [],
+        "group": "test"
+      },
+      {
+        "label": "🧹 clean",
+        "detail": "Rimuove gli artefatti generati (gen/, tmp/dist/, server-root/)",
+        "type": "shell",
+        "command": "make clean",
+        "problemMatcher": []
+      },
+      {
+        "label": "❓ help",
+        "detail": "Mostra l'elenco dei target Make disponibili",
+        "type": "shell",
+        "command": "make help",
+        "problemMatcher": []
+      }
+    ]
+  },
+  "launch": {
+    "version": "0.2.0",
+    "configurations": [
+      {
+        "name": "Run Extension (C64 Presets)",
+        "type": "extensionHost",
+        "request": "launch",
+        "cwd": "${workspaceFolder:🧩 VS Code Extension}",
+        "args": [
+          "--extensionDevelopmentPath=${workspaceFolder:🧩 VS Code Extension}",
+          "${workspaceFolder:🎮 Presets C64}"
+        ],
+        "outFiles": [
+          "${workspaceFolder:🧩 VS Code Extension}/out/**/*.js"
+        ]
+      }
+    ]
+  },
+  "extensions": {
+    "recommendations": [
+      "ms-vscode.hexeditor",
+      "ms-azuretools.vscode-containers",
+      "mhutchie.git-graph",
+      "gruntfuggly.todo-tree",
+      "aaron-bond.better-comments",
+      "davidanson.vscode-markdownlint"
+    ]
+  }
+}

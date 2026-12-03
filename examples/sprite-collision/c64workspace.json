@@ -1,0 +1,30 @@
+{
+  "name": "Sprite Collision",
+  "category": "Tutorials: C",
+  "language": "c",
+  "main": "sprite_collision.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "SPRITE COLLISION",
+    "id": "64",
+    "prgName": "SPRITE_COLLISION",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "sprite_collision",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

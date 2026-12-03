@@ -13,4 +13,9 @@ chromedriver.log
 nightwatch.conf.js
 /src/docs/toolchains.md
 .vscode
+/server-root/
+/workspaces/*
+!/workspaces/.gitkeep
 scripts/.url-license-cache.json
+__pycache__/
+*.pyc

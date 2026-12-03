@@ -1,0 +1,30 @@
+{
+  "name": "Mandelbrot",
+  "category": "Examples: Games & Demos (C)",
+  "language": "c",
+  "main": "mandel.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "MANDELBROT",
+    "id": "64",
+    "prgName": "MANDEL",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "mandel",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

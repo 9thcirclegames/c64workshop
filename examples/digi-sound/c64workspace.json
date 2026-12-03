@@ -1,0 +1,30 @@
+{
+  "name": "Digi Sound Player",
+  "category": "Tutorials: C",
+  "language": "c",
+  "main": "digisound.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "DIGI SOUND",
+    "id": "64",
+    "prgName": "DIGISOUND",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "digisound",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

@@ -5,6 +5,8 @@ import express, { Request, Response } from 'express';
 import cors from 'cors';
 import { WorkerBuildStep, WorkerFileUpdate } from '../../common/workertypes';
 import { ServerBuildEnv, TOOLS, findBestTool } from './buildenv';
+import { createC1541Router } from './c1541';
+import { WorkspaceService, createWorkspaceRouter } from './workspaces';
 
 /*
 ## Tool Server (not yet used)
@@ -19,11 +21,24 @@ go to: http://localhost:8000/?platform=c64&file=hello.c&tool=llvm-mos
 
 ////////////////////
 
+const APP_ROOT = path.resolve(process.env['C64WS_APP_ROOT'] || process.cwd());
+const EXAMPLES_ROOT = path.resolve(APP_ROOT, process.env['C64WS_EXAMPLES_DIR'] || 'examples');
+const WORKSPACES_ROOT = path.resolve(APP_ROOT, process.env['C64WS_WORKSPACES_DIR'] || 'workspaces');
+
 const app = express();
 
-app.use(cors());
+app.use('/tools/c1541', createC1541Router());
+app.use(express.json({ limit: '8mb' }));
 
-app.use(express.json({ limit: 1024*1024 })); // limit 1 MB
+const workspaceService = new WorkspaceService({
+    examplesRoot: EXAMPLES_ROOT,
+    workspacesRoot: WORKSPACES_ROOT,
+});
+
+app.use('/api/workspaces', createWorkspaceRouter(workspaceService));
+
+// Keep the legacy build/info CORS behavior without exposing workspace data.
+app.use(cors());
 
 app.get('/info', (req: Request, res: Response) => {
     // send a list of supported tools
@@ -77,19 +92,18 @@ app.use((err: Error, req: Request, res: Response, next: Function) => {
 });
 
 // Start the server
-const port = 3009;
+const port = Number(process.env.SERVER_PORT || process.env.PASEO_PORT || process.env.PORT || 3009);
 
 /*{
     origin: [`http://localhost:${port}`, 'http://localhost:8000']
 }));*/
 
-const SERVER_ROOT = process.env['_8BITWS_SERVER_ROOT'] || path.resolve('./server-root');
+const SERVER_ROOT = process.env['C64WS_SERVER_ROOT'] || process.env['_8BITWS_SERVER_ROOT'] || path.resolve('./server-root');
 const SESSION_ROOT = path.join(SERVER_ROOT, 'sessions');
 if (!fs.existsSync(SESSION_ROOT)) {
-    fs.mkdirSync(SESSION_ROOT);
+    fs.mkdirSync(SESSION_ROOT, { recursive: true });
 }
 process.chdir(SESSION_ROOT);
 
-app.listen(port, () => {
-    console.log(`Server is listening on port ${port}`);
-});
+const host = process.env.C64WS_SERVER_HOST || '127.0.0.1';
+app.listen(port, host);

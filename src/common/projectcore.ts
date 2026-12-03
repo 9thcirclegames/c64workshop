@@ -7,6 +7,7 @@
 import { getFilenameForPath, getFilenamePrefix, getFolderForPath } from "./util";
 import { getCompileLinkedSources, getIncludePatterns, getLinkPatterns, matchDependencyPatterns } from "./toolmeta";
 import { BuildArgLists, BuildSymbolLists, CodeListing, CodeListingMap, Dependency, FileData, Segment, SourceFile, SourceLine, WorkerBuildStep, WorkerItemUpdate, WorkerMessage } from "./workertypes";
+import { C64WorkspaceConfig, parseWorkspaceConfig } from "./pipeline/workspaceconfig";
 
 export interface FileProvider {
   /** Return file contents, or null if missing. The search order is the provider's. */
@@ -34,6 +35,19 @@ export function candidatePaths(fn: string, fromPath: string): string[] {
 }
 
 /**
+ * Detect an explicit assembler-selection directive (`;#assembler 64tass`,
+ * `; @c64lp:assembler 64tass`, `; @c64workshop:assembler 64tass`) in source text.
+ */
+export function parseAssemblerDirective(text: FileData | null | undefined): string | null {
+  if (typeof text !== 'string' || !text) return null;
+  for (const line of text.split('\n')) {
+    const m = /^[ \t]*(?:;|\/\/)[ \t]*(?:#assembler|@(?:c64lp|c64workshop):assembler)\s+(64tass|ca65|dasm|acme|xa)\b/i.exec(line);
+    if (m) return m[1].toLowerCase();
+  }
+  return null;
+}
+
+/**
  * The files a source names in its include and link directives. Patterns come
  * from the tool registry (toolmeta.ts), keyed by `tool`; the platform is only
  * a fallback. Each entry is a list of candidate paths (see candidatePaths).
@@ -58,8 +72,9 @@ export async function resolveDependencies(fp: FileProvider, mainPath: string, ma
   platformId: string, getToolForFilename: (path: string) => string): Promise<Dependency[]> {
   var result: Dependency[] = [];
   var seen = new Set<string>([stripLocalPath(mainPath, mainPath)]);
+  var initialTool = parseAssemblerDirective(mainText) || getToolForFilename(mainPath);
   var queue: { path: string, text: string, tool: string }[] = [
-    { path: mainPath, text: mainText, tool: getToolForFilename(mainPath) }
+    { path: mainPath, text: mainText, tool: initialTool }
   ];
   while (queue.length) {
     var { path: fromPath, text, tool } = queue.shift();
@@ -82,6 +97,19 @@ export async function resolveDependencies(fp: FileProvider, mainPath: string, ma
     }
   }
   return result;
+}
+
+/** Load disk entries by workspace-relative path, even when source files do not reference them. */
+export async function resolveWorkspaceDiskFiles(fp: FileProvider, raw: FileData, deps: Dependency[]): Promise<void> {
+  if (typeof raw !== 'string') return;
+  let config: C64WorkspaceConfig;
+  try { config = parseWorkspaceConfig(raw); } catch { return; }
+  if (!config.disk.enabled) return;
+  for (const entry of config.disk.files) {
+    if (deps.some(dep => dep.filename === entry.path)) continue;
+    const data = await fp.readFile(entry.path);
+    if (data != null) deps.push({ path: entry.path, filename: entry.path, link: false, data });
+  }
 }
 
 export interface BuildMessageSource {
@@ -118,7 +146,12 @@ export function buildWorkerMessage(src: BuildMessageSource, depends: Dependency[
   var mainfilename = stripLocalPath(src.mainPath, src.mainPath);
   msg.updates.push({ path: mainfilename, data: src.mainData });
   filename2path[mainfilename] = src.mainPath;
-  var tool = src.getToolForFilename(src.mainPath);
+  var wsDep = depends.find((d) => d.filename === 'c64workspace.json' || d.filename.endsWith('/c64workspace.json'));
+  var wsConfig: C64WorkspaceConfig | null = null;
+  if (wsDep && typeof wsDep.data === 'string') {
+    try { wsConfig = parseWorkspaceConfig(wsDep.data); } catch { /* validated in worker */ }
+  }
+  var tool = parseAssemblerDirective(src.mainData) || (wsConfig && wsConfig.assembler) || src.getToolForFilename(src.mainPath);
   addPreload(tool);
   var usesRemoteTool = tool.startsWith('remote:');
   var compileLinkedSources = getCompileLinkedSources(tool);

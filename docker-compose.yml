@@ -1,0 +1,91 @@
+# docker-compose.yml — C64 Workshop containerized stack
+#
+# Services:
+#   web     : IDE web frontend + live compilation watchers (http://localhost:8000)
+#   server  : Backend C64 tool server Express API (http://localhost:3009)
+#   devbox  : One-shot / interactive container for build, typecheck, and tests
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: c64workshop:dev
+    working_dir: /workspace
+    command: ["make", "dev"]
+    environment:
+      - C64WS_IN_CONTAINER=1
+      - HOST=0.0.0.0
+      - PORT=8000
+      - C64WS_SERVER_URL=http://server:3009
+      - NODE_AUTH_TOKEN=${NODE_AUTH_TOKEN:-}
+    ports:
+      - "127.0.0.1:${PORT:-8000}:8000"
+    volumes:
+      - .:/workspace
+      - c64ws-node-modules:/workspace/node_modules
+      - c64ws-npm-cache:/root/.npm
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8000/ > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    depends_on:
+      server:
+        condition: service_healthy
+
+  server:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: c64workshop:dev
+    working_dir: /workspace
+    command: ["make", "server"]
+    environment:
+      - C64WS_IN_CONTAINER=1
+      - SERVER_PORT=3009
+      - C64WS_SERVER_HOST=0.0.0.0
+      - C64WS_APP_ROOT=/workspace
+      - C64WS_EXAMPLES_DIR=/workspace/examples
+      - C64WS_WORKSPACES_DIR=/workspace/workspaces
+      - C64WS_SERVER_ROOT=/workspace/server-root
+      - NODE_AUTH_TOKEN=${NODE_AUTH_TOKEN:-}
+    ports:
+      - "127.0.0.1:${SERVER_PORT:-3009}:3009"
+    volumes:
+      - .:/workspace
+      - c64ws-node-modules:/workspace/node_modules
+      - c64ws-npm-cache:/root/.npm
+      - c64ws-server-root:/workspace/server-root
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:3009/info > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  devbox:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: c64workshop:dev
+    working_dir: /workspace
+    stdin_open: true
+    tty: true
+    profiles:
+      - tools
+    environment:
+      - C64WS_IN_CONTAINER=1
+      - NODE_AUTH_TOKEN=${NODE_AUTH_TOKEN:-}
+      - TEST8BIT_GITHUB_TOKEN=${TEST8BIT_GITHUB_TOKEN:-}
+    volumes:
+      - .:/workspace
+      - c64ws-node-modules:/workspace/node_modules
+      - c64ws-npm-cache:/root/.npm
+      - c64ws-server-root:/workspace/server-root
+
+volumes:
+  c64ws-node-modules:
+  c64ws-npm-cache:
+  c64ws-server-root:

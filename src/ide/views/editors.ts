@@ -14,11 +14,15 @@ import { cobalt } from "../../themes/cobalt";
 import { disassemblyTheme } from "../../themes/disassemblyTheme";
 import { editorTheme } from "../../themes/editorTheme";
 import { mbo } from "../../themes/mbo";
-import { loadSettings, registerEditor, settingsExtensions } from "../settings";
+import { asmGutterExtensions, loadSettings, registerEditor, settingsExtensions, unregisterEditor } from "../settings";
 import { asmSpacesKeymap, detectIndentUnit, lineBasedEnterKeymap } from "./tabs";
-import { current_project, lastDebugState, openHeaderFile, platform, qs, runToPC } from "../ui";
+import { current_project, lastDebugState, openHeaderFile, platform, projectWindows, qs, runToPC } from "../ui";
 import { bpStore, canUseBreakpoints } from "../breakpoints";
 import { IDE_RESERVED_KEYS, stripCMKeymap } from "../keys";
+import { disassemblyLineTip } from "../contexttips";
+import { searchService } from "../search/service";
+import { formatHeaderDisplayPath } from "../../common/lsp/intel";
+import { createLspExtensions, EditorLspAdapter, triggerAutocomplete, triggerGoToDefinition } from "../lsp/codemirrorlsp";
 
 // Free the mod+shift+<letter> keys the IDE binds (see IDE_RESERVED_KEYS) so its
 // debug shortcuts work while an editor is focused. CodeMirror claims two of
@@ -86,9 +90,9 @@ const MODEDEFS = {
   inform6: { theme: cobalt },
   dialog: { theme: cobalt, lineWrap: true },
   markdown: { lineWrap: true },
+  json: { noGutters: true, useLineNumbers: true },
   fastbasic: { noGutters: true },
   basic: { noGutters: true, lineBased: true },
-  ecs: { theme: mbo }, // TODO: is actually mixed-mode, as is verilog
 }
 
 export var textMapFunctions = {
@@ -131,6 +135,55 @@ function drawInlineValues(view: EditorView, sourcefile: SourceFile, stopLine?: n
   showInlineValues(view, values);
 }
 
+function makeEditorLspAdapter(getPath: () => string, getMode: () => string): EditorLspAdapter {
+  return {
+    getFilePath: getPath,
+    getEditorStyle: getMode,
+    getToolId: () => {
+      if (!current_project) return undefined;
+      const p = getPath() || current_project.mainPath;
+      return p ? current_project.getToolForFilename(p) : undefined;
+    },
+    getPlatformId: () => current_project && current_project.platform_id,
+    getProjectSymbols: () => searchService.getProjectSymbols(),
+    getToolchainSymbols: () => searchService.getToolchainSymbols(),
+    getIncludeFiles: () => searchService.getIncludeFiles(),
+    getSymbolMap: () => (platform && platform.debugSymbols && platform.debugSymbols.symbolmap) || undefined,
+    inspectSymbol: (name: string) => (platform && platform.inspect && platform.inspect(name)) || undefined,
+    readMemory: (addr: number) => (platform && platform.readAddress ? platform.readAddress(addr) : undefined),
+    onNavigateToDefinition: (target) => {
+      if (target.kind === 'include') {
+        if (!target.system) {
+          const resolved = resolveIncludeFile(target.file);
+          if (resolved && projectWindows && projectWindows.isWindow(resolved)) {
+            projectWindows.createOrShow(resolved);
+            return;
+          }
+        }
+        openHeaderFile(target.file);
+        return;
+      }
+      if (target.source === 'project') {
+        if (projectWindows && projectWindows.isWindow(target.file)) {
+          const wnd = projectWindows.createOrShow(target.file);
+          if (wnd instanceof SourceEditor && target.line) {
+            wnd.navigateToLine(target.line);
+          }
+        }
+      } else if (target.source === 'toolchain') {
+        const hdrName = formatHeaderDisplayPath(target.file);
+        openHeaderFile(hdrName);
+        if (projectWindows) {
+          const wnd = projectWindows.createOrShow('#headerview/' + hdrName);
+          if (wnd instanceof HeaderView && target.line) {
+            wnd.navigateToLine(target.line);
+          }
+        }
+      }
+    },
+  };
+}
+
 export class SourceEditor implements ProjectView {
   // Whether to highlight recently-executed lines from live trace data.
   // Off by default (probing has a runtime cost); toggled via toolbar button.
@@ -139,9 +192,11 @@ export class SourceEditor implements ProjectView {
   constructor(path: string, mode: string) {
     this.path = path;
     this.mode = mode;
+    this.lspAdapter = makeEditorLspAdapter(() => this.path, () => this.mode);
   }
   path: string;
   mode: string;
+  lspAdapter: EditorLspAdapter;
   editor;
   updateTimer = null;
   indentUnitCompartment = new Compartment();
@@ -169,7 +224,10 @@ export class SourceEditor implements ProjectView {
     this.syncBreakpoints(); // render breakpoints from the shared store
     if (current_project.getToolForFilename(this.path).startsWith("remote:")) {
       this.refreshDelayMsec = 1000; // remote URLs get slower refresh
+    } else {
+      this.refreshDelayMsec = loadSettings().autoCompileDelayMs;
     }
+    searchService.warmUp();
     return div;
   }
 
@@ -194,6 +252,8 @@ export class SourceEditor implements ProjectView {
       mk('mod+f', 'Find', openSearchPanel),
       mk('mod+g', 'Find Next', findNext),
       mk('mod+d', 'Next Occurrence', selectNextOccurrence),
+      mk('f12', 'Definition', (v) => triggerGoToDefinition(v, this.lspAdapter)),
+      mk('ctrl+space', 'Complete', triggerAutocomplete),
       //mk('mod+shift+backspace', 'Delete Line', deleteLine),
       //mk('mod+/', 'Toggle Comment', toggleComment),
       mk('mod+z', 'Undo', undo),
@@ -226,17 +286,33 @@ export class SourceEditor implements ProjectView {
   }
 
   newEditor(parent: HTMLElement, text: string, isAsmOverride?: boolean) {
+    if (this.editor) {
+      unregisterEditor(this.editor);
+    }
     var modedef = MODEDEFS[this.mode] || MODEDEFS.default;
     var isAsm = isAsmOverride || modedef.isAsm;
     var lineWrap = !!modedef.lineWrap;
     var theme = modedef.theme || MODEDEFS.default.theme;
-    var lineNums = modedef.useLineNumbers && !isMobileDevice;
     if (qs['embed']) {
-      lineNums = false; // no line numbers while embedded
-      isAsm = false; // no opcode bytes either
+      isAsm = false; // no opcode bytes while embedded
     }
     this.isAsm = isAsm;
-    const minimalGutters = modedef.noGutters || isMobileDevice;
+    const minimalGutters = Boolean(modedef.noGutters || isMobileDevice || qs['embed']);
+    const initialSettings = loadSettings();
+    const editorOpts = {
+      isAsm: Boolean(isAsm),
+      minimalGutters,
+      asmGutter: [
+        offset.gutter,
+        bytes.gutter,
+        clock.gutter,
+      ],
+      onSettingsChanged: (s) => {
+        if (!current_project?.getToolForFilename(this.path)?.startsWith("remote:")) {
+          this.refreshDelayMsec = s.autoCompileDelayMs;
+        }
+      },
+    };
 
     var parser: Extension;
     const registryEntry = parserRegistry[this.mode];
@@ -250,6 +326,7 @@ export class SourceEditor implements ProjectView {
       parent: parent,
       doc: text,
       extensions: [
+        EditorView.contentAttributes.of({ 'aria-label': 'Source code editor: ' + this.path }),
 
         // Non-asm: indent unit detected from the file (placed before settings so it takes precedence over tabSize-based indentUnit)
         this.indentUnitCompartment.of(this.indentUnitFor(text)),
@@ -272,12 +349,10 @@ export class SourceEditor implements ProjectView {
         // Line-numbered BASIC: Enter doesn't auto-indent. Must precede the default keymap.
         modedef.lineBased ? keymap.of(lineBasedEnterKeymap) : [],
         // Keybindings from settings must appear before default keymap.
-        ...settingsExtensions(loadSettings()),
+        ...settingsExtensions(initialSettings, editorOpts),
         // https://codemirror.net/docs/ref/#commands.defaultKeymap includes
         // https://codemirror.net/docs/ref/#commands.standardKeymap
         keymap.of(ideDefaultKeymap),
-
-        lineNums ? lineNumbers() : [],
 
         // Undo history.
         history(),
@@ -305,8 +380,7 @@ export class SourceEditor implements ProjectView {
         search({ top: true }),
         keymap.of(ideSearchKeymap),
 
-        // lintGutter(),
-        // autocompletion(),
+        qs['embed'] ? [] : createLspExtensions(this.lspAdapter, false),
 
         parser || [],
         theme,
@@ -315,16 +389,10 @@ export class SourceEditor implements ProjectView {
 
         !minimalGutters ? [
           offset.field,
-          offset.gutter,
-        ] : [],
-
-        isAsm && !minimalGutters ? [
           bytes.field,
-          bytes.gutter,
-
           clock.field,
-          clock.gutter,
         ] : [],
+        ...asmGutterExtensions(initialSettings, editorOpts),
 
         debugGutterExtensions,
 
@@ -406,14 +474,15 @@ export class SourceEditor implements ProjectView {
         }),
       ],
     });
-    // TODO: unregister when editor is destroyed
-    registerEditor(this.editor);
+    registerEditor(this.editor, editorOpts);
   }
 
   editorChanged() {
     clearTimeout(this.updateTimer);
     this.updateTimer = setTimeout(() => {
-      current_project.updateFile(this.path, this.editor.state.doc.toString());
+      const text = this.editor.state.doc.toString();
+      current_project.updateFile(this.path, text);
+      searchService.onFileChanged(this.path, text);
     }, this.refreshDelayMsec);
   }
 
@@ -421,7 +490,9 @@ export class SourceEditor implements ProjectView {
     if (this.updateTimer) {
       clearTimeout(this.updateTimer);
       this.updateTimer = null;
-      current_project.updateFile(this.path, this.editor.state.doc.toString());
+      const text = this.editor.state.doc.toString();
+      current_project.updateFile(this.path, text);
+      searchService.onFileChanged(this.path, text);
     }
   }
 
@@ -458,6 +529,7 @@ export class SourceEditor implements ProjectView {
         annotations: isolateHistory.of("full"),
         effects: this.indentUnitCompartment.reconfigure(this.indentUnitFor(text)),
       });
+      searchService.onFileChanged(this.path, text);
     }
   }
 
@@ -471,6 +543,21 @@ export class SourceEditor implements ProjectView {
         EditorView.scrollIntoView(lineStart, { y: "start", yMargin: 100/*pixels*/ }),
       ]
     });
+  }
+
+  insertTextAtCursor(text: string) {
+    if (!this.editor || !text) return;
+    const range = this.editor.state.selection.main;
+    const from = range.from;
+    const to = range.to;
+    const nextPos = from + text.length;
+    this.editor.dispatch({
+      changes: { from, to, insert: text },
+      annotations: isolateHistory.of("full"),
+      selection: { anchor: nextPos, head: nextPos },
+      scrollIntoView: true,
+    });
+    this.editor.focus();
   }
 
   setAssetRange(id: string, from: number, to: number) {
@@ -598,18 +685,33 @@ export class SourceEditor implements ProjectView {
 
     for (var info of lstlines) {
       //if (info.path && info.path != this.path) continue;
-      if (info.insns) {
-        var insnstr = info.insns.length > 9 ? ("...") : info.insns;
-        newBytes.set(info.line, insnstr);
+      let insns = info.insns;
+      if (!insns && info.iscode && info.offset >= 0 && platform?.disassemble && platform?.readAddress) {
+        const dis = platform.disassemble(info.offset, platform.readAddress.bind(platform));
+        if (dis && dis.nbytes > 0 && dis.nbytes <= 4) {
+          const byteParts: string[] = [];
+          for (let i = 0; i < dis.nbytes; i++) {
+            byteParts.push(hex(platform.readAddress(info.offset + i), 2));
+          }
+          if (byteParts.some((b) => b !== "00")) {
+            insns = byteParts.join(" ");
+          }
+        }
+      }
+      if (insns) {
+        var insnstr = insns.length > 9 ? ("...") : insns;
+        if (!newBytes.has(info.line)) {
+          newBytes.set(info.line, insnstr);
+        }
         if (info.iscode) {
-          // TODO: labels trick this part?
           if (info.cycles) {
             newClocks.set(info.line, info.cycles + "");
           } else if (platform.getOpcodeMetadata) {
-            var opcode = parseInt(info.insns.split(" ")[0], 16);
-            var meta = platform.getOpcodeMetadata(opcode, info.offset);
+            var opcode = parseInt(insns.split(/\s+/)[0], 16);
+            var meta = !isNaN(opcode) ? platform.getOpcodeMetadata(opcode, info.offset) : null;
             if (meta && meta.minCycles) {
-              var clockstr = meta.minCycles + "";
+              var prevClock = parseInt(newClocks.get(info.line) || "0", 10) || 0;
+              var clockstr = (prevClock + meta.minCycles) + "";
               newClocks.set(info.line, clockstr);
             }
           }
@@ -896,6 +998,18 @@ export class DisassemblerView implements ProjectView {
         disassemblyTheme,
         cobalt,
         highlightDisasmSourceLines(),
+        EditorView.domEventHandlers({
+          mouseover(event) {
+            const target = event.target as Element;
+            const line = target && target.closest('.cm-line') as HTMLElement;
+            if (line) {
+              const tip = disassemblyLineTip(line.textContent || '');
+              if (tip) line.title = tip;
+              else line.removeAttribute('title');
+            }
+            return false;
+          },
+        }),
         currentPc.field,
         EditorState.tabSize.of(8),
         EditorState.readOnly.of(true),
@@ -904,10 +1018,10 @@ export class DisassemblerView implements ProjectView {
     });
   }
 
-  // TODO: too many globals
   refresh(moveCursor: boolean, centerAddr?: number) {
-    let state = lastDebugState || platform.saveState(); // TODO?
-    let pc = centerAddr !== undefined ? centerAddr : (state.c ? state.c.PC : 0);
+    let state = lastDebugState || (platform.saveState ? platform.saveState() : null);
+    let fallbackPc = platform.getPC ? platform.getPC() : (platform.getOriginPC ? platform.getOriginPC() : 0x0801);
+    let pc = centerAddr !== undefined ? centerAddr : (state && state.c ? state.c.PC : fallbackPc);
     let curline = 0;
     let selline = 0;
     let lastSource = '';
@@ -1182,8 +1296,20 @@ export class HeaderView implements ProjectView {
   // request to reveal the PC line made before it arrives is kept until then.
   textLoaded = false;
   pendingReveal = false;
+  pendingNavigateLine: number | null = null;
+  lspAdapter: EditorLspAdapter;
 
   constructor(public fn?: string) {
+    this.lspAdapter = makeEditorLspAdapter(
+      () => this.currentPath || this.fn || '',
+      () => {
+        const path = this.currentPath || this.fn || '';
+        for (const meta of getToolMetaForFilename(path)) {
+          if (meta.editorStyle) return meta.editorStyle;
+        }
+        return 'text/x-csrc';
+      }
+    );
   }
 
   createDiv(parent: HTMLElement) {
@@ -1192,6 +1318,15 @@ export class HeaderView implements ProjectView {
     parent.appendChild(div);
     // language based on filename when known; reconfigured in setHeaderText
     var lang = getLanguageForFilename(this.fn || this.currentPath || '') || getDefaultLanguageParser();
+    if (this.view) {
+      unregisterEditor(this.view);
+    }
+    const initialSettings = loadSettings();
+    const headerOpts = {
+      isAsm: false,
+      minimalGutters: Boolean(qs['embed']),
+      asmGutter: [offset.gutter],
+    };
     this.view = new EditorView({
       parent: div,
       extensions: [
@@ -1204,16 +1339,18 @@ export class HeaderView implements ProjectView {
         highlightSelectionMatches(),
         // line numbers follow the user setting, like SourceEditor; the
         // offset gutter below is the default view of code in headers
-        ...settingsExtensions(loadSettings()),
+        ...settingsExtensions(initialSettings, headerOpts),
         foldGutter(),
         search({ top: true }),
         keymap.of(ideSearchKeymap),
+        qs['embed'] ? [] : createLspExtensions(this.lspAdapter, true),
         this.languageCompartment.of(lang),
         mbo,
         editorTheme,
+        highlightLines.field,
         // offsets for the lines that the build actually compiled
         offset.field,
-        offset.gutter,
+        ...asmGutterExtensions(initialSettings, headerOpts),
         // breakpoints and the debugger's current line, as in SourceEditor
         // (a urust rs8 module is code the user steps into)
         debugGutterExtensions,
@@ -1231,7 +1368,7 @@ export class HeaderView implements ProjectView {
         }),
       ],
     });
-    registerEditor(this.view);
+    registerEditor(this.view, headerOpts);
     this.refresh(false);
     return div;
   }
@@ -1264,6 +1401,11 @@ export class HeaderView implements ProjectView {
     this.currentDebugLine = null; // the new document has no marker yet
     this.refreshDebugState(this.pendingReveal);
     this.pendingReveal = false;
+    if (this.pendingNavigateLine != null) {
+      const targetLine = this.pendingNavigateLine;
+      this.pendingNavigateLine = null;
+      this.navigateToLine(targetLine);
+    }
   }
 
   // show the listing's code offsets for this header, when the build produced
@@ -1356,11 +1498,18 @@ export class HeaderView implements ProjectView {
   /** Jump to a line in the header (after content loads). */
   navigateToLine(line: number) {
     if (!this.view || line < 1) return;
+    if (!this.textLoaded) {
+      this.pendingNavigateLine = line;
+      return;
+    }
     if (line <= this.view.state.doc.lines) {
       const target = this.view.state.doc.line(line);
       this.view.dispatch({
         selection: { anchor: target.from },
-        effects: [EditorView.scrollIntoView(target.from, { y: "center" })],
+        effects: [
+          highlightLines.effect.of({ start: line, end: line }),
+          EditorView.scrollIntoView(target.from, { y: "center" }),
+        ],
       });
       this.view.focus();
     }

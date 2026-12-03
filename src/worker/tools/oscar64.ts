@@ -4,6 +4,7 @@ import { BuildStep, BuildStepResult, gatherFiles, staleFiles, store, putWorkFile
 import { makeErrorMatcher } from "../listingutils";
 import { parseOscar64Dbj, parseOscar64Listing, parseOscar64Lbl, parseOscar64Map } from "./oscar64parse";
 import { loadWASIFilesystemZip } from "../wasiutils";
+import { recordWasiStdio } from "../stdio";
 import { loadWASMBinary } from "../wasmutils";
 
 let oscar64_fs: WASIFilesystem | null = null;
@@ -62,6 +63,8 @@ export async function compileOscar64(step: BuildStep): Promise<BuildStepResult> 
             wasi.run();
         } catch (e) {
             errors.push(e);
+        } finally {
+            recordWasiStdio(wasi);
         }
         let stdout = wasi.fds[1].getBytesAsString();
         let stderr = wasi.fds[2].getBytesAsString();

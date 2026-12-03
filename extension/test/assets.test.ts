@@ -32,88 +32,83 @@ async function pack(name: string, files: { [path: string]: string }): Promise<[P
 
 describe('extension asset packs', function () {
 
-  it('puts the Verilog toolchain in its own pack', function () {
-    assert.equal(packForFile('src/worker/wasm/verilator_bin.wasm'), 'verilog');
-    assert.equal(packForFile('src/worker/fs/fsSilice.data'), 'verilog');
-    assert.equal(packForFile('presets/verilog/ball_absolute.v'), 'base');
-    assert.deepEqual(packsForPlatform('verilog-vga'), ['base', 'verilog']);
-    assert.deepEqual(packsForPlatform('nes'), ['base']);
+  it('puts C64 examples, emulator resources and basic tools in the base pack', function () {
+    for (var f of ['examples/hello-c/helloc.c', 'examples/hello-c/c64workspace.json',
+      'examples/.templates/skeleton.cc65', 'res/c64/c64.wasm', 'src/worker/wasm/acme.wasm']) {
+      assert.equal(packForFile(f), 'base', f);
+      assert.ok(isPackable(f), f);
+    }
+    assert.deepEqual(packsForPlatform('c64'), ['base']);
     assert.deepEqual(packsForPlatform(undefined), ['base']);
   });
 
-  it('puts the urust toolchain in the base pack', function () {
-    for (var f of ['src/worker/wasm/urust.wasm', 'src/worker/fs/urust-fs.zip']) {
-      assert.equal(packForFile(f), 'base', f);
-      assert.ok(isPackable(f), f); // urust is MIT: no UNREVIEWED_TOOLS entry
-    }
-    // packs are built from git-tracked files. Until the urust binaries are
-    // committed they exist only in the work tree, so there is nothing to pack.
-    var tracked = execFileSync('git', ['ls-files', '--', 'src/worker/wasm/urust.wasm', 'src/worker/fs/urust-fs.zip'],
-      { cwd: ROOT, encoding: 'utf-8' }).split('\n').filter(f => f);
-    if (tracked.length < 2) return this.skip();
-    var all = Object.values(listPackFiles(ROOT)).flat();
-    for (var f of ['src/worker/wasm/urust.wasm', 'src/worker/fs/urust-fs.zip']) assert.ok(all.includes(f), f);
-  });
-
-  it('puts the lesser-used toolchains in the extra pack, fetched by tool', function () {
-    for (var f of ['src/worker/wasm/oscar64.wasm', 'src/worker/fs/cc7800-fs.zip']) {
+  it('puts Oscar64 and SDCC 4.x in the extra pack, fetched by tool', function () {
+    for (var f of ['src/worker/wasm/oscar64.wasm', 'src/worker/fs/oscar64-fs.zip']) {
       assert.equal(packForFile(f), 'extra', f);
     }
-    assert.equal(packForFile('src/worker/wasm/cmoc.wasm'), 'base');
     var all = Object.values(listPackFiles(ROOT)).flat();
     assert.ok(!all.some(f => /^src\/worker\/.*(dialogc|armips|inform|yasm|dialog-fs|arm-tcc|smlrc|arm32)/.test(f)), 'unused toolchains are not packed');
     assert.equal(packForFile('src/worker/wasm/sdcc4.wasm'), 'extra');
+    assert.equal(packForFile('src/worker/wasm/sdas6500.wasm'), 'extra');
     assert.equal(packForFile('src/worker/fs/sdcc-fs.zip'), 'extra');
     assert.deepEqual(packsForPlatform('c64', 'oscar64'), ['base', 'extra']);
-    assert.deepEqual(packsForPlatform('verilog', 'cc2600'), ['base', 'verilog', 'extra']);
-    assert.deepEqual(packsForPlatform('nes', 'cc65'), ['base', 'cc65']);
-    // SDCC 4.x: by directive, or the 6502 backend; 3.x stays in base
-    assert.deepEqual(packsForPlatform('gb', 'sdcc', 'int x;'), ['base', 'sdcc']);
-    assert.deepEqual(packsForPlatform('gb', 'sdcc', '//#tooldef c sdcc=4\nint x;'), ['base', 'sdcc', 'extra']);
-    assert.ok(needsSdcc4('coleco', 'sdcc', '//#tooldef sdcc=4'));
-    assert.ok(!needsSdcc4('coleco', 'sdcc', '//#tooldef c sdcc=3'));
-    assert.ok(!needsSdcc4('coleco', 'cc65', '//#tooldef c sdcc=4'));
+    assert.deepEqual(packsForPlatform('c64', 'sdcc', 'int x;'), ['base', 'sdcc', 'extra']);
+    assert.ok(needsSdcc4('c64', 'sdcc', '//#tooldef sdcc=4'));
+    assert.ok(!needsSdcc4('c64', 'sdcc', '//#tooldef c sdcc=3'));
+    assert.ok(!needsSdcc4('c64', 'cc65', '//#tooldef c sdcc=4'));
     assert.ok(needsSdcc4('c64', 'sdcc', 'int x;'), 'mos6502 is 4.x only');
     assert.ok(!needsSdcc4('c64', 'cc65', 'int x;'));
   });
 
-  it('puts cc65 and SDCC 3.x in their own packs, with the tools that hand off to them', function () {
-    for (var f of ['src/worker/wasm/cc65.wasm', 'src/worker/wasm/ca65.wasm', 'src/worker/wasm/ld65.wasm', 'src/worker/fs/cc65-fs-nes.zip',
-      'src/worker/wasm/fastbasic-int.js', 'src/worker/wasm/fastbasic-int.wasm',
-      'src/worker/wasm/fastbasic-fp.js', 'src/worker/wasm/fastbasic-fp.wasm']) {
+  it('puts the C64 cc65 toolchain in its own pack', function () {
+    for (var f of ['src/worker/wasm/cc65.wasm', 'src/worker/wasm/ca65.wasm', 'src/worker/wasm/ld65.wasm', 'src/worker/fs/cc65-fs-c64.zip']) {
       assert.equal(packForFile(f), 'cc65', f);
     }
-    for (var f of ['src/worker/wasm/sdcc.wasm', 'src/worker/wasm/sdasgb.js', 'src/worker/wasm/sdldz80.wasm', 'src/worker/fs/fssdcc.data', 'src/worker/fs/fssdcc.js.metadata']) {
-      assert.equal(packForFile(f), 'sdcc', f);
-    }
-    // shared by 6809 and SDCC, so it stays in base
-    assert.equal(packForFile('src/worker/asmjs/mcpp.js'), 'base');
-    // fastbasic and ECS assemble with ca65
-    assert.deepEqual(packsForPlatform('atari8-800', 'fastbasic'), ['base', 'cc65']);
-    assert.deepEqual(packsForPlatform('nes', 'ecs'), ['base', 'cc65']);
+    assert.deepEqual(packsForPlatform('c64', 'cc65'), ['base', 'cc65']);
     assert.deepEqual(packsForPlatform('c64', 'ca65'), ['base', 'cc65']);
-    assert.deepEqual(packsForPlatform('zx', 'sdasz80'), ['base', 'sdcc']);
-    // no build tool, just an emulator
-    assert.deepEqual(packsForPlatform('nes'), ['base']);
-    assert.deepEqual(packsForPlatform('vcs', 'dasm'), ['base']);
+    assert.deepEqual(packsForPlatform('c64', 'acme'), ['base']);
   });
 
-  it('lists the tracked toolchain files, with symlinked directories copied', function () {
+  it('lists the C64 toolchains and workspace examples in the real packs', function () {
     var lists = listPackFiles(ROOT);
-    assert.ok(lists.cc65.includes('src/worker/wasm/cc65.wasm'));
-    assert.ok(lists.sdcc.includes('src/worker/wasm/sdcc.wasm'));
-    assert.ok(lists.base.includes('presets/nes/hello.c'));
-    assert.ok(lists.base.some(f => f.startsWith('presets/msx-libcv/')), 'symlinked preset dir');
-    assert.ok(!lists.base.includes('presets/msx-libcv'));
-    assert.deepEqual(lists.verilog.filter(f => f.startsWith('src/')).sort(), [
-      'src/worker/fs/fsSilice.data', 'src/worker/fs/fsSilice.js', 'src/worker/fs/fsSilice.js.metadata',
-      'src/worker/wasm/silice.js', 'src/worker/wasm/silice.wasm',
-      'src/worker/wasm/verilator_bin.js', 'src/worker/wasm/verilator_bin.wasm',
-    ]);
-    assert.ok(lists.verilog.includes('node_modules/binaryen/index.js'));
+    for (var f of ['src/worker/wasm/cc65.wasm', 'src/worker/wasm/ca65.wasm',
+      'src/worker/wasm/ld65.wasm', 'src/worker/fs/cc65-fs-c64.zip']) assert.ok(lists.cc65.includes(f), f);
+    for (var f of ['src/worker/wasm/oscar64.wasm', 'src/worker/fs/oscar64-fs.zip',
+      'src/worker/wasm/sdcc4.wasm', 'src/worker/wasm/sdas6500.wasm', 'src/worker/fs/sdcc-fs.zip']) assert.ok(lists.extra.includes(f), f);
+    for (var f of ['res/c64/c64.wasm', 'examples/hello-c/helloc.c',
+      'examples/hello-c/c64workspace.json', 'examples/.templates/skeleton.cc65']) assert.ok(lists.base.includes(f), f);
+    assert.ok(!Object.values(lists).flat().some(f => f.startsWith('presets/')));
     for (var f of Object.values(lists).flat()) {
       assert.ok(fs.statSync(path.join(ROOT, f)).isFile(), f);
       assert.ok(!f.endsWith('~'), `backup file ${f}`);
+    }
+  });
+
+  it('includes 64tass and Exomizer in the real base pack', function () {
+    const base = listPackFiles(ROOT).base;
+    for (const file of ['src/worker/wasm/64tass.wasm', 'src/worker/wasm/exomizer.wasm']) {
+      assert.ok(base.includes(file), file);
+    }
+  });
+
+  it('omits deleted files when expanding a tracked directory link', function () {
+    const root = fs.realpathSync(tmpdir());
+    try {
+      execFileSync('git', ['init', '-q', root]);
+      const lib = path.join(root, 'src/worker/lib');
+      fs.mkdirSync(path.join(lib, 'original'), { recursive: true });
+      fs.writeFileSync(path.join(lib, 'original/keep.h'), 'keep');
+      fs.writeFileSync(path.join(lib, 'original/removed.h'), 'removed');
+      const linkTarget = process.platform === 'win32' ? path.join(lib, 'original') : 'original';
+      fs.symlinkSync(linkTarget, path.join(lib, 'alias'), process.platform === 'win32' ? 'junction' : 'dir');
+      execFileSync('git', ['add', '--', 'src/worker/lib'], { cwd: root });
+      fs.unlinkSync(path.join(lib, 'original/removed.h'));
+      const base = listPackFiles(root).base;
+      assert.ok(base.includes('src/worker/lib/alias/keep.h'));
+      assert.ok(!base.includes('src/worker/lib/alias/removed.h'));
+      assert.ok(!base.includes('src/worker/lib/original/removed.h'));
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
     }
   });
 
@@ -135,7 +130,7 @@ describe('extension asset packs', function () {
   });
 
   it('round-trips files through a pack', async function () {
-    var long = 'presets/' + 'x'.repeat(60) + '/' + 'y'.repeat(60) + '.c';
+    var long = 'examples/' + 'x'.repeat(60) + '/' + 'y'.repeat(60) + '.c';
     var files = [
       { path: 'src/worker/wasm/a.wasm', data: new Uint8Array([0, 1, 2, 255]) },
       { path: 'empty.txt', data: new Uint8Array(0) },
@@ -182,10 +177,10 @@ describe('extension AssetStore', function () {
   var cache: string;
 
   before(async function () {
-    var [base, baseZip] = await pack('base', { 'src/worker/wasm/a.wasm': 'AAA', 'presets/nes/hello.c': 'main' });
-    var [verilog, verilogZip] = await pack('verilog', { 'src/worker/wasm/verilator_bin.wasm': 'VVV' });
-    manifest = { ideVersion: 'test', version: 'test', packs: { base, verilog } };
-    served = { [base.file]: baseZip, [verilog.file]: verilogZip };
+    var [base, baseZip] = await pack('base', { 'src/worker/wasm/a.wasm': 'AAA', 'examples/hello-c/helloc.c': 'main' });
+    var [extra, extraZip] = await pack('extra', { 'src/worker/wasm/oscar64.wasm': 'VVV' });
+    manifest = { ideVersion: 'test', version: 'test', packs: { base, extra } };
+    served = { [base.file]: baseZip, [extra.file]: extraZip };
     server = http.createServer((req, res) => {
       var name = path.posix.basename(req.url || '');
       hits.push(name);
@@ -215,7 +210,7 @@ describe('extension AssetStore', function () {
     var root = await store.ensure(['base'], (pack, n) => progress.push(n));
     assert.equal(fs.readFileSync(path.join(root, 'src/worker/wasm/a.wasm'), 'utf-8'), 'AAA');
     assert.ok(store.has('base'));
-    assert.ok(!store.has('verilog'));
+    assert.ok(!store.has('extra'));
     assert.ok(progress.length > 0);
     // a second store (a new window) finds it installed
     var again = new AssetStore(cache, manifest, [url]);
@@ -223,12 +218,12 @@ describe('extension AssetStore', function () {
     assert.deepEqual(hits, [manifest.packs.base.file]);
   });
 
-  it('adds the verilog pack to the same root', async function () {
+  it('adds the extra pack to the same root', async function () {
     var store = new AssetStore(cache, manifest, [url]);
     var root = await store.ensure(['base']);
-    assert.equal(await store.ensure(['base', 'verilog']), root);
+    assert.equal(await store.ensure(['base', 'extra']), root);
     assert.ok(fs.existsSync(path.join(root, 'src/worker/wasm/a.wasm')));
-    assert.ok(fs.existsSync(path.join(root, 'src/worker/wasm/verilator_bin.wasm')));
+    assert.ok(fs.existsSync(path.join(root, 'src/worker/wasm/oscar64.wasm')));
   });
 
   it('shares one download between concurrent callers', async function () {
@@ -243,7 +238,7 @@ describe('extension AssetStore', function () {
     fs.writeFileSync(path.join(bad, manifest.packs.base.file), 'not a pack');
     var store = new AssetStore(cache, manifest, [bad, 'http://127.0.0.1:1/nothing/', url]);
     var root = await store.ensure(['base']);
-    assert.ok(fs.existsSync(path.join(root, 'presets/nes/hello.c')));
+    assert.ok(fs.existsSync(path.join(root, 'examples/hello-c/helloc.c')));
     fs.rmSync(bad, { recursive: true });
   });
 
@@ -284,7 +279,7 @@ describe('extension toolchains from packs', function () {
     var manifest: AssetManifest = JSON.parse(fs.readFileSync(manifestFile, 'utf-8'));
     cache = tmpdir();
     var store = new AssetStore(cache, manifest, [path.join(OUT, 'assets')]);
-    root = await store.ensure(["base", "cc65", "verilog"]);
+    root = await store.ensure(['base', 'cc65', 'sdcc', 'extra']);
   });
 
   after(function () {
@@ -299,37 +294,44 @@ describe('extension toolchains from packs', function () {
   async function build(platform: string, dir: string, main: string): Promise<BuildOutcome> {
     var [worker, rpc] = start('buildworker.js', {
       readFile: (id: number, rel: string) => {
-        var p = path.join(root, 'presets', dir, rel);
+        var p = path.join(root, 'examples', dir, rel);
         return fs.existsSync(p) ? new Uint8Array(fs.readFileSync(p)) : null;
       },
     });
     try {
-      var mainText = fs.readFileSync(path.join(root, 'presets', dir, main), 'utf-8');
+      var mainText = fs.readFileSync(path.join(root, 'examples', dir, main), 'utf-8');
       return await rpc.call<BuildOutcome>('build', { buildId: 1, platform, mainPath: main, mainText });
     } finally {
       await worker.terminate();
     }
   }
 
-  it('builds NES C', async function () {
-    var r = await build('nes', 'nes', 'hello.c');
+  it('builds C64 C and starts the C64 emulator from the pack', async function () {
+    var r = await build('c64', 'hello-c', 'helloc.c');
     assert.deepEqual(r.diagnostics, []);
     assert.ok(r.success && r.output);
-  });
-
-  it('builds Verilog and loads binaryen from the pack', async function () {
-    var r = await build('verilog', 'verilog', 'ball_absolute.v');
-    assert.deepEqual(r.diagnostics, []);
-    assert.ok(r.success && r.output);
-    // loading the platform imports binaryen, which only the pack root has.
-    // (Running frames is a separate, pre-existing Verilog failure.)
+    assert.equal(r.tool, 'cc65');
     var [worker, rpc] = start('emuworker.js');
     try {
-      var s = await rpc.call<EmuStatus>('start', 'verilog', r.output);
-      assert.equal(s.platform, 'verilog');
+      var s = await rpc.call<EmuStatus>('start', 'c64', r.output);
+      assert.equal(s.platform, 'c64');
     } finally {
       await worker.terminate();
     }
+  });
+
+  it('builds C64 SDCC from the extra pack', async function () {
+    var r = await build('c64', 'hello-sdcc', 'hello-sdcc.c');
+    assert.deepEqual(r.diagnostics, []);
+    assert.ok(r.success && r.output);
+    assert.equal(r.tool, 'sdcc');
+  });
+
+  it('builds C64 Oscar64 from the extra pack', async function () {
+    var r = await build('c64', 'hello-oscar64', 'hello.cpp');
+    assert.deepEqual(r.diagnostics, []);
+    assert.ok(r.success && r.output);
+    assert.equal(r.tool, 'oscar64');
   });
 });
 
@@ -343,7 +345,8 @@ describe('8bws bundle with an empty cache', function () {
     if (!fs.existsSync(path.join(OUT, 'assets.json')) || !fs.existsSync(cli)) return this.skip();
     home = tmpdir();
     work = tmpdir();
-    for (var f of ['presets/nes/hello.c', 'presets/verilog/ball_absolute.v', 'presets/verilog/hvsync_generator.v']) {
+    for (var f of ['examples/hello-c/helloc.c', 'examples/hello-sdcc/hello-sdcc.c', 'examples/hello-oscar64/hello.cpp',
+      'examples/hello-64tass/hello.tass', 'examples/hello-64tass/basicheader.tass']) {
       fs.copyFileSync(path.join(ROOT, f), path.join(work, path.basename(f)));
     }
   });
@@ -352,11 +355,15 @@ describe('8bws bundle with an empty cache', function () {
     for (var d of [home, work]) if (d) fs.rmSync(d, { recursive: true, force: true });
   });
 
-  function run(...args: string[]): string {
-    var env: NodeJS.ProcessEnv = { ...process.env, HOME: home, USERPROFILE: home, LOCALAPPDATA: home, XDG_CACHE_HOME: path.join(home, '.cache') };
+  function runWithHome(h: string, ...args: string[]): string {
+    var env: NodeJS.ProcessEnv = { ...process.env, HOME: h, USERPROFILE: h, LOCALAPPDATA: h, XDG_CACHE_HOME: path.join(h, '.cache') };
     delete env.EIGHTBITWORKSHOP_ROOT;
     delete env.EIGHTBITWORKSHOP_TOOLCHAINS;
     return execFileSync(process.execPath, [cli, ...args], { cwd: work, env, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
+  }
+
+  function run(...args: string[]): string {
+    return runWithHome(home, ...args);
   }
 
   function installed(home: string): string[] {
@@ -370,20 +377,36 @@ describe('8bws bundle with an empty cache', function () {
     return found.sort();
   }
 
-  it('unpacks only base and cc65 for a NES build, into the user cache', function () {
-    run('build', '--check', 'hello.c');
+  it('unpacks only base and cc65 for a C64 C build, into the user cache', function () {
+    run('build', '--check', '-p', 'c64', 'helloc.c');
     assert.deepEqual(installed(home), ['base', 'cc65']);
   });
 
-  it('unpacks sdcc, not cc65, for a Game Boy build', function () {
-    var h = fs.mkdtempSync(path.join(os.tmpdir(), '8bws-gb-'));
+  it('unpacks only base for a C64 64tass build', function () {
+    var h = tmpdir();
     try {
-      fs.copyFileSync(path.join(ROOT, 'presets/gb/clock.c'), path.join(work, 'clock.c'));
-      var env: NodeJS.ProcessEnv = { ...process.env, HOME: h, USERPROFILE: h, LOCALAPPDATA: h, XDG_CACHE_HOME: path.join(h, '.cache') };
-      delete env.EIGHTBITWORKSHOP_ROOT;
-      delete env.EIGHTBITWORKSHOP_TOOLCHAINS;
-      execFileSync(process.execPath, [cli, 'build', '--check', '-p', 'gb', 'clock.c'], { cwd: work, env, stdio: 'pipe' });
-      assert.deepEqual(installed(h), ['base', 'sdcc']);
+      runWithHome(h, 'build', '--check', '-p', 'c64', 'hello.tass');
+      assert.deepEqual(installed(h), ['base']);
+    } finally {
+      fs.rmSync(h, { recursive: true, force: true });
+    }
+  });
+
+  it('unpacks sdcc and extra, not cc65, for a C64 SDCC build', function () {
+    var h = tmpdir();
+    try {
+      runWithHome(h, 'build', '--check', '-p', 'c64', 'hello-sdcc.c');
+      assert.deepEqual(installed(h), ['base', 'extra', 'sdcc']);
+    } finally {
+      fs.rmSync(h, { recursive: true, force: true });
+    }
+  });
+
+  it('unpacks base and extra, not cc65, for a C64 Oscar64 build', function () {
+    var h = tmpdir();
+    try {
+      runWithHome(h, 'build', '--check', '-p', 'c64', 'hello.cpp');
+      assert.deepEqual(installed(h), ['base', 'extra']);
     } finally {
       fs.rmSync(h, { recursive: true, force: true });
     }
@@ -394,22 +417,19 @@ describe('8bws bundle with an empty cache', function () {
     assert.ok(tools.includes('cc65') && tools.includes('dasm'));
     for (var t of ['dialog', 'armtcc', 'inform', 'nesasm', 'merlin32', 'xasm6809']) assert.ok(!tools.includes(t), `${t} listed`);
     var platforms = Object.keys(JSON.parse(run('list-platforms', '--json')).data.platforms);
-    assert.ok(platforms.includes('nes'));
+    assert.ok(platforms.includes('c64'));
+    assert.ok(platforms.every(p => p === 'c64' || p.startsWith('c64.')), platforms.join(', '));
     for (var p of UNSUPPORTED_PLATFORMS) assert.ok(!platforms.includes(p), `${p} listed`);
   });
 
   it('refuses an unsupported platform up front, and leaves the emulator out of the bundle', function () {
-    assert.throws(() => run('build', '--check', '-p', 'x86', 'hello.c'), /isn't in this install/);
+    assert.throws(() => run('build', '--check', '-p', 'x86', 'helloc.c'), /isn't in this install/);
     assert.ok(UNSUPPORTED_PLATFORMS.includes('vectrex'));
     for (var id of EXCLUDED_PLATFORM_MODULES) {
       assert.ok(!new RegExp(`^// \\.\\./.*src/platform/${id}\\.ts$`, 'm').test(fs.readFileSync(cli, 'utf-8')), `${id} compiled into the bundle`);
     }
   });
 
-  it('fetches the Verilog pack when a Verilog build needs it', function () {
-    run('build', '--check', '-p', 'verilog', 'ball_absolute.v');
-    assert.deepEqual(installed(home), ['base', 'cc65', 'verilog']);
-  });
 });
 
 describe('asset servers', function () {
@@ -432,7 +452,7 @@ describe('8bws npm package', function () {
     home = tmpdir();
     work = tmpdir();
     execFileSync(process.execPath, [path.join(OUT, '..', 'scripts', 'stage-npm.mjs'), '--out', dir], { stdio: 'pipe' });
-    fs.copyFileSync(path.join(ROOT, 'presets/nes/hello.c'), path.join(work, 'hello.c'));
+    fs.copyFileSync(path.join(ROOT, 'examples/hello-c/helloc.c'), path.join(work, 'helloc.c'));
   });
 
   after(function () {
@@ -469,8 +489,8 @@ describe('8bws npm package', function () {
       EIGHTBITWORKSHOP_ASSETS: path.join(OUT, 'assets') };
     delete env.EIGHTBITWORKSHOP_ROOT;
     delete env.EIGHTBITWORKSHOP_TOOLCHAINS;
-    var out = execFileSync(process.execPath, [path.join(dir, '8bws.js'), 'build', '--check', '--json', 'hello.c'], { cwd: work, env, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
-    assert.equal(JSON.parse(out).data.platform, 'nes');
+    var out = execFileSync(process.execPath, [path.join(dir, '8bws.js'), 'build', '--check', '--json', '-p', 'c64', 'helloc.c'], { cwd: work, env, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
+    assert.equal(JSON.parse(out).data.platform, 'c64');
   });
 
   it('lists presets and copies one that then builds', function () {
@@ -479,11 +499,12 @@ describe('8bws npm package', function () {
     delete env.EIGHTBITWORKSHOP_ROOT;
     delete env.EIGHTBITWORKSHOP_TOOLCHAINS;
     var cli = (cwd: string, ...args: string[]) => JSON.parse(execFileSync(process.execPath, [path.join(dir, '8bws.js'), ...args, '--json'], { cwd, env, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] })).data;
-    assert.ok(cli(work, 'presets').platforms.some((p: any) => p.id === 'nes'));
-    assert.ok(cli(work, 'presets', 'nes').templates.some((t: any) => t.id === 'aputest.c'));
-    var made = cli(work, 'new', 'nes/aputest.c', 'game');
-    assert.equal(made.main, 'aputest.c');
-    assert.ok(fs.existsSync(path.join(work, 'game', 'aputest.c')));
-    assert.equal(cli(path.join(work, 'game'), 'build', '--check', '-p', 'nes', 'aputest.c').platform, 'nes');
+    assert.ok(cli(work, 'presets').platforms.some((p: any) => p.id === 'c64'));
+    assert.ok(cli(work, 'presets', 'c64').templates.some((t: any) => t.id === 'hello-c/helloc.c'));
+    var made = cli(work, 'new', 'c64/hello-c/helloc.c', 'game');
+    assert.equal(made.main, 'helloc.c');
+    assert.ok(fs.existsSync(path.join(work, 'game', 'helloc.c')));
+    assert.ok(fs.existsSync(path.join(work, 'game', 'c64workspace.json')));
+    assert.equal(cli(path.join(work, 'game'), 'build', '--check', '-p', 'c64', 'helloc.c').platform, 'c64');
   });
 });

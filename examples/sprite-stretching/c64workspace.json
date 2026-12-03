@@ -1,0 +1,30 @@
+{
+  "name": "Sprite Stretching",
+  "category": "Tutorials: C",
+  "language": "c",
+  "main": "sprite_stretch.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "SPRITE STRETCHIN",
+    "id": "64",
+    "prgName": "SPRITE_STRETCH",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "sprite_stretch",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

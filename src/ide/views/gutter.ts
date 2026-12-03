@@ -1,6 +1,11 @@
 import { RangeSet, StateEffect, StateField } from "@codemirror/state";
 import { gutter, GutterMarker } from "@codemirror/view";
-import { canUseBreakpoints } from "../breakpoints";
+
+let canUseBreakpoints: () => boolean = () => false;
+
+export function setCanUseBreakpointsFn(fn: () => boolean) {
+    canUseBreakpoints = fn;
+}
 
 const setOffset = StateEffect.define<Map<number, string>>();
 const setBytes = StateEffect.define<Map<number, string>>();
@@ -154,7 +159,7 @@ class OffsetMarker extends GutterMarker {
         const span = document.createElement("span");
         span.className = "gutter-offset-marker";
         span.textContent = this.hex;
-        span.title = "Click to run to here";
+        span.title = "Address $" + this.hex + ". Click to run to this line.";
         return span;
     }
     eq(other: OffsetMarker) { return this.hex == other.hex; }
@@ -162,13 +167,30 @@ class OffsetMarker extends GutterMarker {
 
 class BytesMarker extends GutterMarker {
     constructor(readonly bytes: string) { super(); }
-    toDOM() { return document.createTextNode(this.bytes); }
+    toDOM() {
+        const span = document.createElement('span');
+        span.textContent = this.bytes;
+        span.title = 'Build data or timing for this line: ' + this.bytes;
+        return span;
+    }
     eq(other: BytesMarker) { return this.bytes == other.bytes; }
+}
+
+export function formatClockCyclesLabel(clock: string): string {
+    const trimmed = String(clock ?? "").trim();
+    if (!trimmed) return "";
+    return trimmed.endsWith("c") ? trimmed : `${trimmed}c`;
 }
 
 class ClockMarker extends GutterMarker {
     constructor(readonly clock: string) { super(); }
-    toDOM() { return document.createTextNode(this.clock); }
+    toDOM() {
+        const span = document.createElement('span');
+        span.className = 'gutter-clock-badge';
+        span.textContent = formatClockCyclesLabel(this.clock);
+        span.title = 'Estimated CPU cycles: ' + this.clock;
+        return span;
+    }
     eq(other: ClockMarker) { return this.clock == other.clock; }
 }
 
@@ -177,6 +199,7 @@ const BREAKPOINT_PLACEHOLDER_MARKER = new class extends GutterMarker {
         const span = document.createElement("span");
         span.className = "gutter-breakpoint-placeholder";
         span.textContent = "●";
+        if (canUseBreakpoints()) span.title = "Click to add a breakpoint on this line.";
         return span;
     }
 };

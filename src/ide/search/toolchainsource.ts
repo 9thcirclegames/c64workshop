@@ -1,8 +1,9 @@
 import { SearchHit, SearchSource } from "./types";
-import { SymbolSourceKind } from "../../common/searchtypes";
+import { SymbolRecord, SymbolSourceKind } from "../../common/searchtypes";
 import { getProject } from "./projectsource";
 import { getSharedFileSystemName, getIncludeDirs } from "../../common/toolmeta";
 import { WorkerMessage } from "../../common/workertypes";
+import { extractSymbols } from "../../common/symbols";
 
 /**
  * ToolchainSource - dumb full-text search over the toolchain's bundled
@@ -16,7 +17,7 @@ import { WorkerMessage } from "../../common/workertypes";
  */
 
 // File extensions that plausibly contain text to search.
-const SEARCHABLE_EXT = new Set(['h', 'hh', 'hpp', 'inc', 'asm', 'a65', 's', 'mac', 'defs', 'def', 'equ', 'i', 'm', 'c', 'bas', 'txt']);
+const SEARCHABLE_EXT = new Set(['h', 'hh', 'hpp', 'inc', 'asm', 'a65', 's', 'mac', 'defs', 'def', 'equ', 'i', 'm', 'c', 'bas', 'txt', 'wiz', 'rs']);
 
 // How many header files to fetch from the worker per round.
 const BATCH_SIZE = 20;
@@ -28,15 +29,17 @@ export class ToolchainSource implements SearchSource {
   private fsName: string | null = null;
   private files: string[] = [];              // all searchable files (sorted)
   private loaded: Map<string, string> = new Map(); // path -> decoded text
+  private symbols: SymbolRecord[] = [];
   private readyPromise: Promise<void> | null = null;
+  private generation = 0;
   batchSize: number = BATCH_SIZE;            // files fetched per worker round (overridable in tests)
 
   async ready() {
-    if (!this.readyPromise) this.readyPromise = this.load();
+    if (!this.readyPromise) this.readyPromise = this.load(this.generation);
     return this.readyPromise;
   }
 
-  private async load() {
+  private async load(generation: number) {
     const project = getProject();
     if (!project) return;
 
@@ -56,6 +59,7 @@ export class ToolchainSource implements SearchSource {
     const seen = new Set<string>();
     for (const dir of dirs) {
       const files = await this.listFiles(dir);
+      if (generation !== this.generation) return;
       for (const f of files) {
         if (this.isSearchable(f) && !seen.has(f)) {
           seen.add(f);
@@ -74,10 +78,39 @@ export class ToolchainSource implements SearchSource {
         const text = await this.readFile(path);
         return [path, text] as const;
       }));
+      if (generation !== this.generation) return;
       for (const [path, text] of entries) {
-        if (text != null) this.loaded.set(path, text);
+        if (text != null) {
+          this.loaded.set(path, text);
+          const style = this.detectHeaderStyle(path);
+          this.symbols.push(...extractSymbols(text, path, style, 'toolchain'));
+        }
       }
     }
+  }
+
+  private detectHeaderStyle(path: string): string {
+    const ext = path.split('.').pop()?.toLowerCase();
+    if (ext === 'inc' || ext === 'asm' || ext === 'a65' || ext === 's' || ext === 'mac' || ext === 'equ') {
+      return '6502';
+    }
+    if (ext === 'wiz') return 'text/x-wiz';
+    if (ext === 'rs') return 'rust';
+    return 'text/x-csrc';
+  }
+
+  getSymbols(): SymbolRecord[] {
+    if (!this.readyPromise) {
+      this.ready().catch(() => {});
+    }
+    return this.symbols;
+  }
+
+  getFileNames(): string[] {
+    if (!this.readyPromise) {
+      this.ready().catch(() => {});
+    }
+    return this.files;
   }
 
   isValid(): boolean {
@@ -172,9 +205,11 @@ export class ToolchainSource implements SearchSource {
   }
 
   invalidate() {
+    this.generation++;
     this.fsName = null;
     this.files = [];
     this.loaded.clear();
+    this.symbols = [];
     this.readyPromise = null;
   }
 }

@@ -1,5 +1,5 @@
 
-import { AcceptsPaddleInput, Probeable } from "../common/devices";
+import { AcceptsPaddleInput, NullProbe, Probeable, ProbeAll } from "../common/devices";
 import { dumpRAM, KeyFlags } from "../common/emu";
 import { clamp, hex, lpad } from "../common/util";
 
@@ -108,6 +108,16 @@ export class C64_WASMMachine extends BaseWASMMachine
       // and stop probing
     }
   }
+  connectProbe(probe: ProbeAll): void {
+    // MachineCore can unmute a probe partway through a replayed frame. The
+    // WASM buffer contains the replayed prefix, so discard it before the
+    // newly connected probe starts receiving events.
+    if (probe && !(probe instanceof NullProbe) &&
+        (!this.probe || this.probe instanceof NullProbe) && this.exports) {
+      this.exports.machine_reset_probe_buffer();
+    }
+    super.connectProbe(probe);
+  }
   advanceFrame(trap: TrapCondition) : number {
     // TODO: does this sync with VSYNC?
     // TODO: ticks, not msec (machine_tick() has different rate then machine_exec())
@@ -115,7 +125,21 @@ export class C64_WASMMachine extends BaseWASMMachine
     var clocks = Math.floor((this.numTotalScanlines - scanline) * 19656 / this.numTotalScanlines);
     var probing = this.probe != null;
     if (probing) this.exports.machine_reset_probe_buffer();
+    const frameClocks = clocks;
     clocks = super.advanceFrameClock(trap, clocks);
+    if (trap && clocks === frameClocks) {
+      // c64_exec updates the keyboard after a full run, but machine_tick
+      // does not. Replaying a complete frame through ticks must perform the
+      // same update. In the bundled WASM C64ControlsState, four joystick
+      // bytes precede the 8-byte-aligned kbd_t at offset 8.
+      if (this.exports.machine_get_controls_state_size() !== 1216 ||
+          typeof this.exports.kbd_update !== 'function') {
+        throw new Error('Unsupported C64 WASM controls layout');
+      }
+      this.exports.machine_save_controls_state(this.sys, this.ctrlstateptr);
+      this.exports.kbd_update(this.ctrlstateptr + 8, clocks);
+      this.exports.machine_load_controls_state(this.sys, this.ctrlstateptr);
+    }
     if (probing) this.copyProbeData();
     this.pollJoystickPort();
     //console.log(clocks, this.getRasterY());

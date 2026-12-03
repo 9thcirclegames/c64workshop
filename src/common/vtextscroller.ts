@@ -25,6 +25,7 @@ export class VirtualTextScroller {
         var linediv = document.createElement("div");
         linediv.appendChild(document.createTextNode(line.text));
         if (line.clas != null) linediv.className = line.clas;
+        setVirtualLineTitle(linediv, line);
         return linediv;
       }
     });
@@ -48,6 +49,7 @@ export class VirtualTextScroller {
         var row = parseInt(div.getAttribute('data-index'));
         var oldtext = div.innerText;
         var line = this.getLineAt(row);
+        setVirtualLineTitle(div, line);
         var newtext = line.text;
         if (oldtext != newtext) {
           div.innerText = newtext;
@@ -65,6 +67,13 @@ export class VirtualTextScroller {
 export interface VirtualTextLine {
   text: string;
   clas?: string;
+  title?: string;
+}
+
+/** Update even when the visible text hasn't changed; probe data can change. */
+export function setVirtualLineTitle(element: HTMLElement, line: VirtualTextLine): void {
+  if (line.title) element.title = line.title;
+  else element.removeAttribute('title');
 }
 ///
 // TODO: https://stackoverflow.com/questions/10463518/converting-em-to-px-in-javascript-and-getting-default-font-size
@@ -72,4 +81,3 @@ export interface VirtualTextLine {
 export function getVisibleEditorLineHeight(): number {
   return $("#dropdownMenuButton").first().height();
 }
-

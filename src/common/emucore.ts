@@ -23,6 +23,7 @@
 
 import {
   Base6502Platform, Base6809Platform, BaseZ80Platform,
+  Base6502MachinePlatform, Base6809MachinePlatform, BaseZ80MachinePlatform,
   CpuState, DisasmLine, EmuState, Machine, Platform, hasProbe, isDebuggable,
 } from "./baseplatform";
 import { ProbeAll, SampledAudioParams, TrapCondition } from "./devices";
@@ -398,9 +399,9 @@ export class EmuCore {
     const arch = archOf(this.machine?.cpu);
     if (arch) return arch;
     const p = this.platform;
-    if (p instanceof Base6502Platform) return '6502';
-    if (p instanceof Base6809Platform) return '6809';
-    if (p instanceof BaseZ80Platform) return 'z80';
+    if (p instanceof Base6502Platform || p instanceof Base6502MachinePlatform) return '6502';
+    if (p instanceof Base6809Platform || p instanceof Base6809MachinePlatform) return '6809';
+    if (p instanceof BaseZ80Platform || p instanceof BaseZ80MachinePlatform) return 'z80';
     return '';
   }
 

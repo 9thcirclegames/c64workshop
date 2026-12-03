@@ -62,8 +62,8 @@ describe('buildpresets screen check', function () {
 // Library headers live in src/worker/lib only; a preset copy would be copied
 // into new projects and shadow the one the worker stages.
 describe('buildpresets library collisions', function () {
-  it('finds none in the presets tree', function () {
-    assert.deepStrictEqual(libraryCollisions('presets', PLATFORM_PARAMS), []);
+  it('finds none in the examples tree', function () {
+    assert.deepStrictEqual(libraryCollisions('examples', PLATFORM_PARAMS), []);
   });
 
   it('reports a preset that shadows a library file', function () {

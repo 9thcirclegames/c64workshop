@@ -48,6 +48,9 @@ describe("sdcc listings", function () {
   it("maps mos6502 source comments", function () {
     const l = parseRSTListing(RST_MOS6502, "hello");
     assert.deepStrictEqual(l.lines.map((x) => [x.line, x.offset]), [[17, 0x865], [18, 0x865]]); // the function line maps to its label
+    assert.strictEqual(l.lines[1].insns, "A2 08");
+    assert.strictEqual(l.lines[1].iscode, true);
+    assert.strictEqual(l.lines[1].cycles, 8); // 2 + 6 cycles across both instructions of line 18
     assert.deepStrictEqual(l.asmlines.map((x) => x.offset), [0x865, 0x869]);
   });
 

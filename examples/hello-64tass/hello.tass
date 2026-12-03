@@ -1,0 +1,40 @@
+	.include "basicheader.tass"
+
+Temp = $02
+
+Start
+	sei			; turn off interrupts
+	jsr $e544		; clear screen
+	ldy #0
+Loop
+	lda Message,y		; load screen-encoded byte
+	beq Wait1		; 0 = end of string
+	sta $0400+41,y		; store to screen RAM
+	lda #$01		; white foreground
+	sta $d800+41,y		; store to color RAM
+	iny
+	bne Loop		; next character
+
+Wait1
+	lda $d011
+	bmi Wait1		; wait for raster line < 256
+Wait2
+	lda $d012		; get current scanline
+Wait3
+	cmp $d012
+	beq Wait3		; wait for scanline to change
+	lsr
+	lsr
+	clc
+	adc Temp		; add frame counter
+	sta $d020		; set border color
+	lda $d011
+	bpl Wait2		; repeat until line >= 256
+	sty $d020		; reset border color
+	dec Temp		; update frame counter
+	jmp Wait1		; endless loop
+
+Message
+	.enc "screen"
+	.text "HELLO WORLD (64TASS)", 0
+	.enc "none"

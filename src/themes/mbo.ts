@@ -36,7 +36,10 @@ export const mboTheme = EditorView.theme({
     color: "#dadada"
   },
   ".gutter-bytes .cm-gutterElement": {
-    color: "#999"
+    color: "#c3c3c3"
+  },
+  ".gutter-clock .cm-gutterElement": {
+    color: "#ffb928"
   },
   ".cm-highlightSpace": {
     backgroundImage: "radial-gradient(circle at 50% 55%, #aaaaaa45 11%, transparent 5%)"

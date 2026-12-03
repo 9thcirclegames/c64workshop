@@ -1,0 +1,30 @@
+{
+  "name": "SID Player Demo",
+  "category": "Tutorials: C",
+  "language": "c",
+  "main": "siddemo.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "SID PLAYER",
+    "id": "64",
+    "prgName": "SIDDEMO",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "siddemo",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

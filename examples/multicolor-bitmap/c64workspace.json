@@ -1,0 +1,30 @@
+{
+  "name": "Multicolor Bitmap Mode",
+  "category": "Tutorials: C",
+  "language": "c",
+  "main": "mcbitmap.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "MULTICOLOR BITMA",
+    "id": "64",
+    "prgName": "MCBITMAP",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "mcbitmap",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

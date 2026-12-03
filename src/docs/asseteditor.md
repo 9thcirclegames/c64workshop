@@ -55,12 +55,11 @@ Select a palette to preview it with your image.
 
 ### Viewing tilemaps
 
-NES nametable assets (`map:"nesnt"`) show the whole tilemap composited
-from your project's graphics and palette, as a single preview.
+C64 CharPad map assets (`map:"charpad"`) are shown as view-only maps.
+See [Asset Headers](asset-headers.md) for the header fields.
 
 ### Undo and redo
 
 Use `Ctrl/Cmd+Z` to undo and `Ctrl/Cmd+Shift+Z` to redo your edits. The
 history starts fresh each time you open the Asset Editor, so undo only
 affects the changes you've made in this session.
-

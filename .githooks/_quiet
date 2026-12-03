@@ -15,7 +15,7 @@ quiet_run() {
     shift
 
     name=${0##*/}
-    log="${TMPDIR:-/tmp}/8bitworkshop-${name}.log"
+    log="${TMPDIR:-/tmp}/c64workshop-${name}.log"
     start=$(date +%s)
 
     printf '%s: running %s ...' "$name" "$desc"

@@ -1,7 +1,7 @@
 import assert from "assert";
 import { describe, it } from "mocha";
 import { sdccTarget, loadHeader } from "../../src/worker/tools/sdcc";
-import { getToolForFilename_6502, getToolForFilename_z80, getToolForFilename_apple2 } from "../../src/common/toolselect";
+import { getToolForFilename_6502 } from "../../src/common/toolselect";
 
 describe("sdcc targets", function () {
 
@@ -27,8 +27,6 @@ describe("sdcc targets", function () {
 
   it("selects SDCC for .sdcc files", function () {
     assert.strictEqual(getToolForFilename_6502('hello.sdcc'), 'sdcc');
-    assert.strictEqual(getToolForFilename_apple2('hello.sdcc'), 'sdcc');
-    assert.strictEqual(getToolForFilename_z80('skeleton.sdcc'), 'sdcc');
   });
 
 

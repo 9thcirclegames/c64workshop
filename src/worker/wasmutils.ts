@@ -3,6 +3,7 @@
 // for Emscripten-compiled functions
 
 import { BuildStep, PWORKER, cacheBust, endtime, starttime, putWorkFile, anyTargetChanged } from "./builder";
+import { appendEmscriptenStdout, beginEmscriptenStdio, endEmscriptenStdio } from "./stdio";
 
 /// <reference types="emscripten" />
 export interface EmscriptenModule {
@@ -90,8 +91,18 @@ export function moduleInstFn(module_id: string) {
 
 export function execMain(step: BuildStep, mod, args: string[]) {
   starttime();
-  var run = mod.callMain || mod.run; // TODO: run?
-  run(args);
+  var run = mod.callMain || mod.run;
+  beginEmscriptenStdio(step.tool, args);
+  let exitCode = 0;
+  try {
+    const ret = run(args);
+    if (typeof ret === 'number') exitCode = ret;
+  } catch (e: any) {
+    exitCode = typeof e?.status === 'number' ? e.status : 1;
+    throw e;
+  } finally {
+    endEmscriptenStdio(exitCode);
+  }
   endtime(step.tool);
   console.log('exec', step.tool, args.join(' '));
 }
@@ -236,6 +247,7 @@ export function setupFS(FS, name: string) {
 }
 
 export var print_fn = function (s: string) {
+  appendEmscriptenStdout(s);
   console.log(s);
   //console.log(new Error().stack);
 }

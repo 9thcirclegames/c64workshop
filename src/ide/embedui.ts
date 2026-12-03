@@ -1,6 +1,6 @@
 
 import { lzgmini } from "../common/util";
-import { PLATFORMS } from "../common/emu";
+import { installPageFocusHandlers, PLATFORMS } from "../common/emu";
 import { Platform } from "../common/baseplatform";
 import { getWithBinary, loadScript, getRootBasePlatform, decodeBase64Url, decodeQueryString } from "../common/util";
 import { StateRecorderImpl } from "../common/recorder";
@@ -36,28 +36,7 @@ function uninstallErrorHandler() {
 }
 
 function addPageFocusHandlers() {
-  var hidden = false;
-  document.addEventListener("visibilitychange", function(e) {
-    if (document.visibilityState == 'hidden' && platform.isRunning()) {
-      platform.pause();
-      hidden = true;
-    } else if (document.visibilityState == 'visible' && hidden) {
-      platform.resume();
-      hidden = false;
-    }
-  });
-  $(window).on("focus", function() {
-    if (hidden) {
-      platform.resume();
-      hidden = false;
-    }
-  });
-  $(window).on("blur", function() {
-    if (platform.isRunning()) {
-      platform.pause();
-      hidden = true;
-    }
-  });
+  installPageFocusHandlers(() => platform, () => platform.pause(), () => platform.resume());
 }
 
 async function startROM(title, rom) {

@@ -27,28 +27,28 @@ describe('extension buildcore', function () {
   });
 
   // Files the project reads at build time must survive as bytes when they
-  // aren't text, even if their extension isn't on the binary list (.hgr).
+  // aren't text, even if their extension isn't on the binary list.
   it('keeps binary files binary and decodes text', async function () {
     var raw: { [path: string]: Uint8Array } = {
-      'logo.hgr': new Uint8Array([0x25, 0x55, 0xaa, 0xd5]),  // invalid UTF-8
+      'logo.unknown': new Uint8Array([0x25, 0x55, 0xaa, 0xd5]),  // invalid UTF-8
       'main.s': new TextEncoder().encode('\t.byte 1\n'),
     };
-    var files = new ProjectFileProvider(async rel => raw[rel] ?? null, ROOT, 'apple2');
-    var hgr = await files.readFile('logo.hgr') as Uint8Array;
-    assert.ok(hgr instanceof Uint8Array);
-    assert.deepEqual(Array.from(hgr), [0x25, 0x55, 0xaa, 0xd5]);
+    var files = new ProjectFileProvider(async rel => raw[rel] ?? null, ROOT, 'c64');
+    var bytes = await files.readFile('logo.unknown') as Uint8Array;
+    assert.ok(bytes instanceof Uint8Array);
+    assert.deepEqual(Array.from(bytes), [0x25, 0x55, 0xaa, 0xd5]);
     assert.equal(await files.readFile('main.s'), '\t.byte 1\n');
   });
 
-  it('builds a C file with a local header and a preset header', async function () {
+  it('builds a C64 file with a local header and a toolchain header', async function () {
     var files = project({
-      'main.c': '#include "neslib.h"\n#include "util.h"\nvoid main(void) { ppu_on_all(); while (1) { x = 1; } }\n',
+      'main.c': '#include <c64.h>\n#include "util.h"\nvoid main(void) { while (1) { x = 1; } }\n',
       'util.h': 'static int x;\n',
     });
     var mainText = new TextDecoder().decode(await files('main.c'));
     var r = await builder.build({
-      platform: 'nes', mainPath: 'main.c', mainText,
-      files: new ProjectFileProvider(files, ROOT, 'nes'),
+      platform: 'c64', mainPath: 'main.c', mainText,
+      files: new ProjectFileProvider(files, ROOT, 'c64'),
     });
     assert.deepEqual(r.diagnostics, []);
     assert.ok(r.success);
@@ -65,8 +65,8 @@ describe('extension buildcore', function () {
     });
     var mainText = new TextDecoder().decode(await files('main.c'));
     var r = await builder.build({
-      platform: 'nes', mainPath: 'main.c', mainText,
-      files: new ProjectFileProvider(files, ROOT, 'nes'),
+      platform: 'c64', mainPath: 'main.c', mainText,
+      files: new ProjectFileProvider(files, ROOT, 'c64'),
     });
     assert.ok(!r.success);
     assert.ok(r.diagnostics.length > 0);
@@ -77,8 +77,8 @@ describe('extension buildcore', function () {
   it('reports assembler errors in the main file', async function () {
     var src = '\tprocessor 6502\n\torg $f000\nStart\n\tlda #1\n\tbogus\n';
     var r = await builder.build({
-      platform: 'vcs', mainPath: 'game.a', mainText: src,
-      files: new ProjectFileProvider(project({ 'game.a': src }), ROOT, 'vcs'),
+      platform: 'c64', mainPath: 'game.a', mainText: src,
+      files: new ProjectFileProvider(project({ 'game.a': src }), ROOT, 'c64'),
     });
     assert.ok(!r.success);
     assert.equal(r.tool, 'dasm');
@@ -90,8 +90,8 @@ describe('extension buildcore', function () {
   it('reports warnings of a successful build, and again when unchanged', async function () {
     var src = 'void main(void) {\n  const const int x = 3;\n  while (1) ;\n}\n';
     var req = () => ({
-      platform: 'nes', mainPath: 'warn.c', mainText: src,
-      files: new ProjectFileProvider(project({ 'warn.c': src }), ROOT, 'nes'),
+      platform: 'c64', mainPath: 'warn.c', mainText: src,
+      files: new ProjectFileProvider(project({ 'warn.c': src }), ROOT, 'c64'),
     });
     var first = await builder.build(req());
     assert.ok(first.success, JSON.stringify(first.diagnostics));
@@ -104,10 +104,10 @@ describe('extension buildcore', function () {
   });
 
   it('returns the previous output when nothing changed', async function () {
-    var src = '#include "neslib.h"\nvoid main(void) { ppu_on_all(); while (1) ; }\n';
+    var src = '#include <c64.h>\nvoid main(void) { while (1) ; }\n';
     var req = () => ({
-      platform: 'nes', mainPath: 'same.c', mainText: src,
-      files: new ProjectFileProvider(project({ 'same.c': src }), ROOT, 'nes'),
+      platform: 'c64', mainPath: 'same.c', mainText: src,
+      files: new ProjectFileProvider(project({ 'same.c': src }), ROOT, 'c64'),
     });
     var first = await builder.build(req());
     assert.ok(first.output);
@@ -122,18 +122,16 @@ describe('extension buildcore', function () {
   // applied even when the compiler step is skipped as unchanged, or the
   // second build silently links against the platform default config instead.
   it('keeps cfgfile source directives on an unchanged rebuild', async function () {
-    // atari8-800 defaults to atari-cart.cfg; atari.cfg is the disk/XEX layout
-    var src = '//#tooldef ld cfgfile=atari.cfg\nvoid main(void) { *(unsigned char*)0x02C8 = 1; }\n';
+    var src = '//#tooldef ld cfgfile=c64-overlay.cfg\nvoid main(void) { *(unsigned char*)0xd020 = 1; }\n';
     var req = () => ({
-      platform: 'atari8-800', mainPath: 'cfgdirective.c', mainText: src,
-      files: new ProjectFileProvider(project({ 'cfgdirective.c': src }), ROOT, 'atari8-800'),
+      platform: 'c64', mainPath: 'cfgdirective.c', mainText: src,
+      files: new ProjectFileProvider(project({ 'cfgdirective.c': src }), ROOT, 'c64'),
     });
     var first = await builder.build(req());
     assert.ok(first.success, JSON.stringify(first.diagnostics));
     var second = await builder.build(req());
     assert.ok(second.success, JSON.stringify(second.diagnostics));
     assert.ok(second.unchanged);
-    // the cart config has a completely different segment layout
     assert.deepEqual(second.segments, first.segments);
     assert.deepEqual(second.output, first.output);
   });
@@ -141,11 +139,11 @@ describe('extension buildcore', function () {
   // A failed build must not drop the last success: fixing the file back to
   // what built makes the worker say "unchanged", and Run still needs the ROM.
   it('keeps the last output across a failed build', async function () {
-    var good = '#include "neslib.h"\nvoid main(void) { ppu_on_all(); while (1) ; }\n';
-    var bad = '#include "neslib.h"\nvoid main(void) { ppu_on_all() while (1) ; }\n';
+    var good = '#include <c64.h>\nvoid main(void) { while (1) ; }\n';
+    var bad = '#include <c64.h>\nvoid main(void) { while (1) }\n';
     var build = (src: string) => builder.build({
-      platform: 'nes', mainPath: 'revert.c', mainText: src,
-      files: new ProjectFileProvider(project({ 'revert.c': src }), ROOT, 'nes'),
+      platform: 'c64', mainPath: 'revert.c', mainText: src,
+      files: new ProjectFileProvider(project({ 'revert.c': src }), ROOT, 'c64'),
     });
     var first = await build(good);
     assert.ok(first.output);
@@ -159,22 +157,14 @@ describe('extension buildcore', function () {
     assert.deepEqual(reverted.output, first.output);
   });
 
-  // sms-sms-libcv/common.c is a symlink to coleco/common.c: identical source
-  // built with different defines must not reuse the other platform's .rel.
-  it('rebuilds shared sources when the platform changes', async function () {
-    var fs = require('fs');
-    var build = async (platform: string, dir: string) => {
-      var read = async (rel: string) => {
-        var p = path.join(ROOT, 'presets', dir, rel);
-        return fs.existsSync(p) ? new Uint8Array(fs.readFileSync(p)) : null;
-      };
-      var mainText = new TextDecoder().decode(await read('hello.c'));
-      return builder.build({ platform, mainPath: 'hello.c', mainText, files: new ProjectFileProvider(read, ROOT, platform) });
-    };
-    var sms = await build('sms-sms-libcv', 'sms-sms-libcv');
-    assert.deepEqual(sms.diagnostics, []);
-    var coleco = await build('coleco', 'coleco');
-    assert.deepEqual(coleco.diagnostics, []);
-    assert.ok(coleco.success);
+  it('rebuilds shared sources when the C64 platform variant changes', async function () {
+    var src = 'void main(void) { while (1) ; }\n';
+    var build = (platform: string) => builder.build({ platform, mainPath: 'variant.c', mainText: src,
+      files: new ProjectFileProvider(project({ 'variant.c': src }), ROOT, platform) });
+    var c64 = await build('c64');
+    assert.ok(c64.success, JSON.stringify(c64.diagnostics));
+    var wasm = await build('c64.wasm');
+    assert.ok(wasm.success, JSON.stringify(wasm.diagnostics));
+    assert.ok(!wasm.unchanged);
   });
 });

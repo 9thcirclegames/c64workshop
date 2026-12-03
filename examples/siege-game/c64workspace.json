@@ -1,0 +1,30 @@
+{
+  "name": "Siege Game",
+  "category": "Examples: Games & Demos (C)",
+  "language": "c",
+  "main": "siegegame.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "SIEGE GAME",
+    "id": "64",
+    "prgName": "SIEGEGAME",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "siegegame",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

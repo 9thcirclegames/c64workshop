@@ -1,0 +1,4 @@
+    processor 6502
+    include "basicheader.dasm"
+Start
+    jmp Start

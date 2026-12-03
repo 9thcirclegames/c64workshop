@@ -9,7 +9,7 @@ import type { WorkerResult, WorkerError, WorkerErrorResult, WorkerMessage, Build
 import { buildProducts } from "../common/workertypes";
 import { isProbablyBinary, getBasePlatform } from "../common/util";
 import { getToolForPlatform } from "../common/toolselect";
-import { FileProvider, buildWorkerMessage, resolveDependencies } from "../common/projectcore";
+import { FileProvider, buildWorkerMessage, resolveDependencies, resolveWorkspaceDiskFiles } from "../common/projectcore";
 import { setupNodeEnvironment, handleMessage, store } from "../worker/workerlib";
 import { PLATFORM_PARAMS } from "../worker/platforms";
 import { TOOLS } from "../worker/workertools";
@@ -106,29 +106,45 @@ export async function compile(options: CompileOptions): Promise<CompileResult> {
 }
 
 /**
- * Compile a file from the presets directory.
+ * Compile an example by workspace-relative path (or a legacy preset name).
  */
 export async function compileFile(tool: string, platform: string, presetPath: string): Promise<CompileResult> {
   await initialize();
 
-  var code = fs.readFileSync(path.join(toolRoot(), 'presets', platform, presetPath), 'utf-8');
-  return compile({
-    tool: tool,
-    platform: platform,
-    code: code,
-    path: presetPath,
-  });
+  const examples = path.join(toolRoot(), 'examples');
+  const candidate = path.join(examples, presetPath);
+  const legacy = path.join(toolRoot(), 'presets', getBasePlatform(platform), presetPath);
+  if (fs.existsSync(candidate)) return compileSourceFile(tool, platform, candidate);
+  if (fs.existsSync(legacy)) return compileSourceFile(tool, platform, legacy);
+  // Old callers named just the main file. Match only workspace entry points,
+  // never an arbitrary library with the same basename.
+  const matches: string[] = [];
+  if (!presetPath.includes('/') && fs.existsSync(examples)) {
+    for (const entry of fs.readdirSync(examples, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
+      const dir = path.join(examples, entry.name);
+      const manifest = path.join(dir, 'c64workspace.json');
+      if (!fs.existsSync(manifest)) continue;
+      const config = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+      if (config.main === presetPath) matches.push(path.join(dir, config.main));
+    }
+  }
+  if (matches.length > 1) throw new Error(`Ambiguous example '${presetPath}'; use its workspace path`);
+  if (matches.length === 1) return compileSourceFile(tool, platform, matches[0]);
+  throw new Error(`Example '${presetPath}' not found in ${examples}`);
 }
 
 /**
  * Reads files for a build from the source file's directory, then
- * presets/<base platform> under the tool root, then the current directory.
+ * examples/ under the tool root, then the current directory.
  */
 export class NodeFileProvider implements FileProvider {
-  constructor(readonly sourceDir: string, readonly platform: string) { }
+  constructor(readonly sourceDir: string, readonly platform: string, readonly workspaceDir?: string) { }
   async readFile(filePath: string): Promise<FileData | null> {
     var searchPaths = [];
     if (this.sourceDir) searchPaths.push(path.resolve(this.sourceDir, filePath));
+    if (this.workspaceDir && this.workspaceDir !== this.sourceDir) searchPaths.push(path.resolve(this.workspaceDir, filePath));
+    searchPaths.push(path.resolve(toolRoot(), 'examples', filePath));
     searchPaths.push(path.resolve(toolRoot(), 'presets', getBasePlatform(this.platform), filePath));
     searchPaths.push(path.resolve(filePath));
     for (var p of searchPaths) {
@@ -144,6 +160,19 @@ export class NodeFileProvider implements FileProvider {
       }
     }
     return null;
+  }
+}
+
+/** Nearest workspace manifest, stopping at a repository boundary. */
+export function sourceWorkspace(filePath: string): { dir: string, text: string } | null {
+  let dir = path.dirname(path.resolve(filePath));
+  for (;;) {
+    const config = path.join(dir, 'c64workspace.json');
+    if (fs.existsSync(config) && fs.statSync(config).isFile()) return { dir, text: fs.readFileSync(config, 'utf8') };
+    if (fs.existsSync(path.join(dir, '.git'))) return null;
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
   }
 }
 
@@ -192,9 +221,36 @@ export async function buildSourceFileMessage(tool: string, platform: string, fil
   opts?: { symbols?: BuildSymbolLists; buildArgs?: BuildArgLists }): Promise<WorkerMessage> {
   var code = fs.readFileSync(filePath, 'utf-8');
   var basename = buildAs || path.basename(filePath);
-  var getTool = (fn: string) => (tool && fn === basename) ? tool : getToolForPlatform(platform, fn);
-  var fp = new NodeFileProvider(path.dirname(path.resolve(filePath)), platform);
+  var sourceDir = path.dirname(path.resolve(filePath));
+  var ws = platform.split('.')[0] === 'c64' ? sourceWorkspace(filePath) : null;
+  var wsJsonText: string | null = ws?.text ?? null;
+  var wsTool: string | null = null;
+  if (wsJsonText != null) {
+    try {
+      const parsed = JSON.parse(wsJsonText);
+      if (parsed && typeof (parsed.assembler || parsed.tool) === 'string') {
+        wsTool = String(parsed.assembler || parsed.tool).trim();
+        if (wsTool === 'llvm-mos') wsTool = 'remote:llvm-mos';
+      }
+    } catch {
+      // worker validates malformed c64workspace.json
+    }
+  }
+  var effectiveTool = tool || wsTool;
+  var getTool = (fn: string) => (effectiveTool && fn === basename) ? effectiveTool : getToolForPlatform(platform, fn);
+  var fp = new NodeFileProvider(sourceDir, platform, ws?.dir);
   var deps = await resolveDependencies(fp, basename, code, platform, getTool);
+  if (wsJsonText != null) {
+    await resolveWorkspaceDiskFiles(new NodeFileProvider(ws?.dir || sourceDir, platform, ws?.dir), wsJsonText, deps);
+  }
+  if (wsJsonText != null && !deps.some((d) => d.filename === 'c64workspace.json')) {
+    deps.push({
+      path: 'c64workspace.json',
+      filename: 'c64workspace.json',
+      link: false,
+      data: wsJsonText,
+    });
+  }
   return buildWorkerMessage({
     mainPath: basename,
     mainData: code,

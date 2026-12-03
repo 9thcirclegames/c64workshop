@@ -1,0 +1,30 @@
+{
+  "name": "Hello World (DASM)",
+  "category": "Tutorials: Assembly",
+  "language": "asm",
+  "main": "hello.dasm",
+  "assembler": "dasm",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "HELLO DASM",
+    "id": "64",
+    "prgName": "HELLO",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "hello",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

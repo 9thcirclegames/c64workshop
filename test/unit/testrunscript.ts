@@ -12,9 +12,9 @@ import { RunScript } from "../../src/tools/runscript";
 // has to land on the same state.
 
 async function open() {
-  const t = await loadPlatform('mw8080bw');
+  const t = await loadPlatform('c64');
   await t.start();
-  await t.loadROM(new Uint8Array(fs.readFileSync('test/roms/mw8080bw/game2.c.rom')));
+  await t.loadROM(new Uint8Array(fs.readFileSync('test/roms/c64/climber.c.rom')));
   let out = '';
   const script = new RunScript(t, (s: string) => { out += s; });
   return { t, script, output: () => { const s = out; out = ''; return s; } };
@@ -26,11 +26,12 @@ describe('RunScript time travel', function () {
   this.timeout(60000);
 
   it('labels output with the frame and step', async function () {
-    const { script, output } = await open();
+    const { t, script, output } = await open();
     script.run('run 3; step 2');
     const out = output();
     assert.match(out, /^\[3:0\] ran 3 frames$/m);
-    assert.match(out, /^\[3:2\] PC=\$[0-9A-F]{4}$/m);
+    assert.ok(t.now().step > 0);
+    assert.match(out, new RegExp(`^\\[${formatTimestamp(t.now())}\\] PC=\\$[0-9A-F]{4}$`, 'm'));
   });
 
   it('steps back to where it stepped from', async function () {

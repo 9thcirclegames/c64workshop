@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>VirtualC64 Runtime</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: #000;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+  }
+  #canvas {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    outline: none;
+    background: #000;
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="0"></canvas>
+<script src="vc64_keyboard.js"></script>
+<script>
+(function() {
+  // Minimal jQuery-like stub for vc64.js ASM_CONSTS (#host_fps, etc.)
+  const noopChain = {
+    html: function() { return noopChain; },
+    text: function() { return noopChain; },
+    val: function() { return noopChain; },
+    prop: function() { return noopChain; },
+    attr: function() { return noopChain; },
+    show: function() { return noopChain; },
+    hide: function() { return noopChain; },
+    addClass: function() { return noopChain; },
+    removeClass: function() { return noopChain; },
+    css: function() { return noopChain; },
+    on: function() { return noopChain; },
+    click: function() { return noopChain; }
+  };
+  window.$ = window.jQuery = function() { return noopChain; };
+
+  window.PAL_VIC = true;
+  window.draw_one_frame = function() {};
+
+  let wasmReady = false;
+  let romsLoaded = false;
+  let running = false;
+  let muted = false;
+  let has1541 = false;
+  let loadSequenceId = 0;
+  let initError = null;
+  const readyWaiters = [];
+  let serialWaiter = null;
+
+  let wasm_loadfile = null;
+  let wasm_run = null;
+  let wasm_halt = null;
+  let wasm_reset = null;
+  let wasm_soft_reset = null;
+  let wasm_hard_reset = null;
+  let wasm_create_renderer = null;
+  let wasm_configure = null;
+  let wasm_get_config = null;
+  let wasm_set_color_palette = null;
+  let wasm_set_sid_model = null;
+  let wasm_set_sid_engine = null;
+  let wasm_set_2nd_sid = null;
+  let wasm_set_warp = null;
+  let wasm_set_borderless = null;
+  let wasm_peek = null;
+  let wasm_poke = null;
+  let wasm_auto_type = null;
+  let wasm_key = null;
+  let wasm_schedule_key = null;
+  let wasm_keyboard_reset = null;
+  let wasm_joystick = null;
+  let wasm_rom_info = null;
+  let wasm_sprite_info = null;
+  let wasm_get_cpu_cycles = null;
+  let wasm_has_disk = null;
+  let wasm_eject_disk = null;
+  let wasm_get_sound_buffer_address = null;
+  let wasm_copy_into_sound_buffer = null;
+  let wasm_set_sample_rate = null;
+
+  // Web Audio setup via vc64_audioprocessor.js
+  let audioContext = null;
+  let audioConnected = false;
+  let gainNode = null;
+  let workletNode = null;
+  const currentSoundVolume = 2.0;
+
+  let currentConfig = {
+    videoStandard: 'PAL 50Hz 6569 R3',
+    palette: 'color',
+    borderless: false,
+    sidModel: 6581,
+    sidEngine: 'ReSID interpolate',
+    secondSidAddress: 0,
+    warpMode: 0,
+    drive9: false,
+    reuKb: 0,
+    georamKb: 0,
+    runAhead: 0,
+    joystickPort: '2'
+  };
+
+  let lastAppliedWasmConfig = null;
+
+  function applyCurrentConfigToWasm(force = false) {
+    if (!wasmReady) return;
+    const prev = force ? null : lastAppliedWasmConfig;
+    try {
+      if (wasm_configure && currentConfig.videoStandard && (!prev || prev.videoStandard !== currentConfig.videoStandard)) {
+        wasm_configure(String(currentConfig.videoStandard), 1);
+      }
+      if (wasm_set_color_palette && currentConfig.palette && (!prev || prev.palette !== currentConfig.palette)) {
+        wasm_set_color_palette(String(currentConfig.palette));
+      }
+      if (wasm_set_borderless && (!prev || prev.borderless !== currentConfig.borderless)) {
+        wasm_set_borderless(currentConfig.borderless ? 1 : 0);
+      }
+      if (
+        wasm_set_sid_model &&
+        (currentConfig.sidModel === 6581 || currentConfig.sidModel === 8580) &&
+        (!prev || prev.sidModel !== currentConfig.sidModel)
+      ) {
+        wasm_set_sid_model(Number(currentConfig.sidModel));
+      }
+      if (wasm_set_sid_engine && currentConfig.sidEngine && (!prev || prev.sidEngine !== currentConfig.sidEngine)) {
+        wasm_set_sid_engine(String(currentConfig.sidEngine));
+      }
+      if (wasm_set_2nd_sid && (!prev || prev.secondSidAddress !== currentConfig.secondSidAddress)) {
+        if (prev || Number(currentConfig.secondSidAddress) !== 0) {
+          wasm_set_2nd_sid(Number(currentConfig.secondSidAddress) || 0);
+        }
+      }
+      if (wasm_configure) {
+        const wm = Number(currentConfig.warpMode);
+        if ((wm === 0 || wm === 1 || wm === 2) && (!prev || prev.warpMode !== wm)) {
+          wasm_configure('OPT_C64_WARP_MODE', wm);
+        }
+        if (!prev || prev.drive9 !== currentConfig.drive9) {
+          if (prev || currentConfig.drive9) {
+            wasm_configure('DRIVE9_CONNECT', currentConfig.drive9 ? 1 : 0);
+          }
+        }
+        const reuKb = Number(currentConfig.reuKb) || 0;
+        if (!prev ? reuKb > 0 : prev.reuKb !== reuKb) {
+          wasm_configure('REU', reuKb);
+        }
+        const georamKb = Number(currentConfig.georamKb) || 0;
+        if (!prev ? georamKb > 0 : prev.georamKb !== georamKb) {
+          wasm_configure('GeoRAM', georamKb);
+        }
+        const ra = Math.max(0, Math.min(5, Number(currentConfig.runAhead) || 0));
+        if (!prev ? ra > 0 : prev.runAhead !== ra) {
+          wasm_configure('OPT_EMU_RUN_AHEAD', ra);
+        }
+      }
+      if (wasm_set_warp && (!prev || prev.warpMode !== currentConfig.warpMode)) {
+        wasm_set_warp(Number(currentConfig.warpMode) === 2 ? 1 : 0);
+      }
+      lastAppliedWasmConfig = { ...currentConfig };
+    } catch (err) {
+      console.warn('VirtualC64 config apply warning:', err);
+    }
+  }
+
+  class RingBuffer {
+    constructor(capacity) {
+      this.capacity = capacity + 1;
+      this.capacity_usable = capacity;
+      this.r = 0;
+      this.w = 0;
+      this.elements = new Array(this.capacity);
+    }
+    count() { return (this.capacity + this.w - this.r) % this.capacity; }
+    isEmpty() { return this.r === this.w; }
+    read() {
+      const oldr = this.r;
+      this.r = this.r < this.capacity_usable ? this.r + 1 : 0;
+      return this.elements[oldr];
+    }
+    write(element) {
+      this.elements[this.w] = element;
+      this.w = this.w < this.capacity_usable ? this.w + 1 : 0;
+    }
+  }
+
+  async function ensureAudioConnected() {
+    if (muted) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioContext) {
+        audioContext = new AC();
+      }
+      if (audioContext.state !== 'running') {
+        await audioContext.resume();
+      }
+      if (audioConnected || audioContext.state !== 'running' || !wasm_set_sample_rate) return;
+      audioConnected = true;
+      wasm_set_sample_rate(audioContext.sampleRate);
+      await audioContext.audioWorklet.addModule('vc64_audioprocessor.js');
+      workletNode = new AudioWorkletNode(audioContext, 'vc64_audioprocessor', {
+        outputChannelCount: [1],
+        numberOfInputs: 0,
+        numberOfOutputs: 1
+      });
+      const soundBufAddr = wasm_get_sound_buffer_address();
+      const emptyShuttles = new RingBuffer(12);
+      workletNode.port.onmessage = (msg) => {
+        const samples = Module._wasm_copy_into_sound_buffer();
+        let shuttle = msg.data;
+        if (samples < 1024) {
+          if (shuttle !== 'empty') emptyShuttles.write(shuttle);
+          return;
+        }
+        let slot = 0;
+        const heapBuf = Module.HEAPF32.buffer;
+        while (samples - slot * 1024 >= 1024 && slot < 12) {
+          if (shuttle == null || shuttle === 'empty') {
+            if (!emptyShuttles.isEmpty()) shuttle = emptyShuttles.read();
+            else return;
+          }
+          const view = new Float32Array(heapBuf, soundBufAddr + (slot * 1024) * 4, 1024);
+          shuttle.set(view);
+          workletNode.port.postMessage(shuttle, [shuttle.buffer]);
+          shuttle = null;
+          slot++;
+        }
+      };
+      gainNode = audioContext.createGain();
+      gainNode.gain.value = muted ? 0 : currentSoundVolume;
+      workletNode.connect(gainNode);
+      gainNode.connect(audioContext.destination);
+    } catch (err) {
+      audioConnected = false;
+      console.warn('VirtualC64 audio initialization failed:', err);
+    }
+  }
+
+  function notifyReady() {
+    while (readyWaiters.length) {
+      const waiter = readyWaiters.shift();
+      if (initError) waiter.reject(initError);
+      else waiter.resolve();
+    }
+  }
+
+  function safeWasmRun() {
+    if (!wasm_run) return;
+    running = true;
+    try {
+      wasm_run();
+    } catch (e) {
+      if (e !== 'unwind' && !(e && e.message === 'unwind')) {
+        running = false;
+        throw e;
+      }
+    }
+  }
+
+  function getCpuCycles() {
+    if (!wasm_get_cpu_cycles) return 0;
+    try {
+      return Number(wasm_get_cpu_cycles());
+    } catch {
+      return 0;
+    }
+  }
+
+  window.message_handler = function(msg, data1, data2) {
+    queueMicrotask(() => {
+      if (serialWaiter) {
+        if (msg === 'MSG_SER_BUSY') serialWaiter.busy = true;
+        if (msg === 'MSG_SER_IDLE' && serialWaiter.busy) {
+          serialWaiter.busy = false;
+          if (++serialWaiter.completed >= 2) serialWaiter.finish(true);
+        }
+      }
+      if (msg === 'MSG_READY_TO_RUN') {
+        try { if (!running) safeWasmRun(); } catch (error) {
+          initError = error;
+          notifyReady();
+        }
+      }
+    });
+  };
+
+  async function installBundledOpenROMs() {
+    const resp = await fetch('../c64/c64.bios');
+    if (!resp.ok) throw new Error('Failed to fetch ../c64/c64.bios');
+    const bios = new Uint8Array(await resp.arrayBuffer());
+    if (!loadCombinedOrSingleROM(bios)) throw new Error('VirtualC64 did not recognize the bundled ROMs');
+  }
+
+  function loadCombinedOrSingleROM(bytes) {
+    if (!wasm_loadfile || !bytes) return false;
+    if (bytes.byteLength === 20480) {
+      const basic = bytes.subarray(0, 0x2000);
+      const charRom = bytes.subarray(0x2000, 0x3000);
+      const kernal = bytes.subarray(0x3000, 0x5000);
+      const r1 = wasm_loadfile('basic.rom', basic, basic.byteLength, 0);
+      const r2 = wasm_loadfile('char.rom', charRom, charRom.byteLength, 0);
+      const r3 = wasm_loadfile('kernal.rom', kernal, kernal.byteLength, 0);
+      return Boolean(r1 && r2 && r3);
+    }
+    const r = wasm_loadfile('rom.bin', bytes, bytes.byteLength, 0);
+    if (r === 'vc1541_rom') has1541 = true;
+    return Boolean(r);
+  }
+
+  function load1541ROM(bytes) {
+    if (!wasm_loadfile || !bytes || !bytes.byteLength) return false;
+    const res = wasm_loadfile('1541.rom', bytes, bytes.byteLength, 0);
+    if (res === 'vc1541_rom') {
+      has1541 = true;
+      return true;
+    }
+    return false;
+  }
+
+  function checkHas1541ROM() {
+    if (has1541) return true;
+    if (!wasm_rom_info) return false;
+    try {
+      const info = JSON.parse(wasm_rom_info());
+      const drv = String(info?.drive_rom || '').trim();
+      has1541 = Boolean(drv && !/^(unknown|none|null|\(null\))/i.test(drv));
+      return has1541;
+    } catch {
+      return false;
+    }
+  }
+
+  async function InitWrappers() {
+    wasm_loadfile = Module.cwrap('wasm_loadFile', 'string', ['string', 'array', 'number', 'number']);
+    wasm_key = Module.cwrap('wasm_key', 'undefined', ['number', 'number', 'number']);
+    wasm_schedule_key = Module.cwrap('wasm_schedule_key', 'undefined', ['number', 'number', 'number', 'number']);
+    wasm_keyboard_reset = Module.cwrap('wasm_keyboard_reset', 'undefined');
+    wasm_joystick = Module.cwrap('wasm_joystick', 'undefined', ['string']);
+    wasm_reset = Module.cwrap('wasm_reset', 'undefined');
+    wasm_soft_reset = Module.cwrap('wasm_soft_reset', 'undefined');
+    wasm_hard_reset = Module.cwrap('wasm_hard_reset', 'undefined');
+    wasm_halt = Module.cwrap('wasm_halt', 'undefined');
+    wasm_run = Module.cwrap('wasm_run', 'undefined');
+    wasm_create_renderer = Module.cwrap('wasm_create_renderer', 'undefined', ['string']);
+    wasm_configure = Module.cwrap('wasm_configure', 'undefined', ['string', 'number']);
+    wasm_get_config = Module.cwrap('wasm_get_config', 'number', ['string', 'number']);
+    wasm_set_color_palette = Module.cwrap('wasm_set_color_palette', 'undefined', ['string']);
+    wasm_set_sid_model = Module.cwrap('wasm_set_sid_model', 'undefined', ['number']);
+    wasm_set_sid_engine = Module.cwrap('wasm_set_sid_engine', 'undefined', ['string']);
+    wasm_set_2nd_sid = Module.cwrap('wasm_set_2nd_sid', 'undefined', ['number']);
+    wasm_set_warp = Module.cwrap('wasm_set_warp', 'undefined', ['number']);
+    wasm_set_borderless = Module.cwrap('wasm_set_borderless', 'undefined', ['number']);
+    wasm_peek = Module.cwrap('wasm_peek', 'number', ['number']);
+    wasm_poke = Module.cwrap('wasm_poke', 'undefined', ['number', 'number']);
+    wasm_auto_type = Module.cwrap('wasm_auto_type', 'undefined', ['string']);
+    wasm_rom_info = Module.cwrap('wasm_rom_info', 'string');
+    wasm_sprite_info = Module.cwrap('wasm_sprite_info', 'string');
+    wasm_get_cpu_cycles = Module.cwrap('wasm_get_cpu_cycles', 'number');
+    wasm_has_disk = Module.cwrap('wasm_has_disk', 'number', ['string']);
+    wasm_eject_disk = Module.cwrap('wasm_eject_disk', 'undefined', ['string']);
+    wasm_get_sound_buffer_address = Module.cwrap('wasm_get_sound_buffer_address', 'number');
+    wasm_copy_into_sound_buffer = Module.cwrap('wasm_copy_into_sound_buffer', 'number');
+    wasm_set_sample_rate = Module.cwrap('wasm_set_sample_rate', 'undefined', ['number']);
+
+    wasm_create_renderer('2d');
+    if (wasm_set_borderless) wasm_set_borderless(currentConfig.borderless ? 1 : 0);
+    wasmReady = true;
+
+    try {
+      await installBundledOpenROMs();
+      applyCurrentConfigToWasm(true);
+      if (!running) {
+        safeWasmRun();
+      }
+      if (wasm_set_borderless) wasm_set_borderless(currentConfig.borderless ? 1 : 0);
+      romsLoaded = true;
+      notifyReady();
+    } catch (err) {
+      initError = err;
+      notifyReady();
+      console.error('VirtualC64 OpenROM init failed:', err);
+    }
+  }
+
+  function whenReady() {
+    if (initError) return Promise.reject(initError);
+    if (wasmReady && romsLoaded) return Promise.resolve();
+    return new Promise((resolve, reject) => readyWaiters.push({ resolve, reject }));
+  }
+
+  function waitForColdStartPrompt(seqId, targetCycles = 520000) {
+    return new Promise((resolve) => {
+      const start = Date.now();
+      const check = () => {
+        if (seqId !== loadSequenceId) return resolve(false);
+        const cyc = getCpuCycles();
+        if (cyc >= targetCycles) {
+          return resolve(true);
+        }
+        if (Date.now() - start > 10000) return resolve(false);
+        setTimeout(check, 30);
+      };
+      check();
+    });
+  }
+
+  function waitForDiskLoadFinish() {
+    if (serialWaiter) serialWaiter.finish(false);
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => waiter.finish(false), 60000);
+      const waiter = {
+        busy: false,
+        completed: 0,
+        finish(result) {
+          clearTimeout(timer);
+          if (serialWaiter === waiter) serialWaiter = null;
+          resolve(result);
+        }
+      };
+      serialWaiter = waiter;
+    });
+  }
+
+  function buildStartupCommand(prgBytes) {
+    if (!prgBytes || prgBytes.byteLength < 2) return 'run:\n';
+    const loadAddr = prgBytes[0] | (prgBytes[1] << 8);
+    if (loadAddr === 0x0801) {
+      return 'run:\n';
+    }
+    if (loadAddr > 0 && loadAddr < 0xd000) {
+      return 'sys ' + loadAddr + '\n';
+    }
+    return 'run:\n';
+  }
+
+  function sendJoystickEvent(cmd) {
+    if (!wasm_joystick || !cmd) return;
+    const jp = String(currentConfig.joystickPort || '2').toLowerCase();
+    if (jp === 'both') {
+      wasm_joystick('1' + cmd);
+      wasm_joystick('2' + cmd);
+    } else if (jp === '1') {
+      wasm_joystick('1' + cmd);
+    } else {
+      wasm_joystick('2' + cmd);
+    }
+  }
+
+  function releaseAllInputs() {
+    if (joystickHeld.size && wasm_joystick) {
+      wasm_joystick('1RELEASE_XY');
+      wasm_joystick('1RELEASE_FIRE');
+      wasm_joystick('2RELEASE_XY');
+      wasm_joystick('2RELEASE_FIRE');
+      joystickHeld.clear();
+    }
+    if (wasm_keyboard_reset) wasm_keyboard_reset();
+    for (const k of Object.keys(keyPressedBuffer)) delete keyPressedBuffer[k];
+  }
+
+  async function loadProgram(prgBytes, d64Bytes, filename) {
+    await whenReady();
+    const seqId = ++loadSequenceId;
+    if (serialWaiter) serialWaiter.finish(false);
+
+    const wantsD64 = Boolean(d64Bytes && d64Bytes.byteLength > 0);
+    let canUseD64 = wantsD64 && checkHas1541ROM();
+    let mountFailed = false;
+
+    wasm_reset();
+    releaseAllInputs();
+    applyCurrentConfigToWasm(true);
+    if (!running) {
+      safeWasmRun();
+    }
+    if (wasm_set_borderless) wasm_set_borderless(currentConfig.borderless ? 1 : 0);
+
+    const ok = await waitForColdStartPrompt(seqId, 520000);
+    if (seqId !== loadSequenceId) return { mode: 'prg' };
+    if (!ok) throw new Error('VirtualC64 did not reach the BASIC prompt');
+
+    if (canUseD64) {
+      const diskName = (filename && filename.toLowerCase().endsWith('.d64')) ? filename : 'disk.d64';
+      wasm_loadfile(diskName, d64Bytes, d64Bytes.byteLength, 8);
+      if (!wasm_has_disk('drive8')) {
+        // [c64lp] mount failed (image or drive state): fall back to direct PRG
+        // boot instead of failing the whole load — same path as a missing 1541 ROM
+        console.warn('VirtualC64 could not mount the D64 image; booting the PRG directly');
+        canUseD64 = false;
+        mountFailed = true;
+      } else {
+        const completion = waitForDiskLoadFinish();
+        wasm_auto_type('load"*",8,1:\n');
+        const loaded = await completion;
+        if (seqId !== loadSequenceId) return { mode: 'd64' };
+        if (!loaded) throw new Error('VirtualC64 disk loading timed out');
+        wasm_auto_type('\n' + buildStartupCommand(prgBytes));
+        return { mode: 'd64' };
+      }
+    }
+
+    if (wasm_has_disk('drive8')) wasm_eject_disk('drive8');
+    if (prgBytes && prgBytes.byteLength > 0) {
+      wasm_loadfile('program.prg', prgBytes, prgBytes.byteLength, 0);
+      wasm_auto_type(buildStartupCommand(prgBytes));
+    }
+    return {
+      mode: 'prg',
+      fallbackReason: !canUseD64 ? (mountFailed ? 'mount_failed' : 'missing_1541_rom') : undefined
+    };
+  }
+
+  // Keyboard & Joystick handling
+  const keyPressedBuffer = {};
+  const joystickHeld = new Set();
+  const joyKeyDownMap = {
+    ArrowUp: 'PULL_UP',
+    ArrowDown: 'PULL_DOWN',
+    ArrowLeft: 'PULL_LEFT',
+    ArrowRight: 'PULL_RIGHT',
+    AltLeft: 'PRESS_FIRE',
+    AltRight: 'PRESS_FIRE'
+  };
+  const joyKeyUpMap = {
+    ArrowUp: 'RELEASE_Y',
+    ArrowDown: 'RELEASE_Y',
+    ArrowLeft: 'RELEASE_X',
+    ArrowRight: 'RELEASE_X',
+    AltLeft: 'RELEASE_FIRE',
+    AltRight: 'RELEASE_FIRE'
+  };
+
+  function isKernalCursorActive() {
+    if (!Module._wasm_peek) return false;
+    // CPU port $0001 bit 1 = HIRAM (KERNAL mapped at $E000-$FFFF).
+    // Zero-page $00CC (BLNSW) === 0 while the KERNAL screen editor cursor is blinking
+    // (BASIC prompt, getchar()/scanf()/BASIN line input), and non-zero during games/demos.
+    return (Module._wasm_peek(0x0001) & 0x02) !== 0 && Module._wasm_peek(0x00cc) === 0;
+  }
+
+  function handleKeyEvent(e, isDown) {
+    if (!wasmReady || !wasm_schedule_key) return;
+    if (isDown && e.metaKey) return;
+    if (isDown) ensureAudioConnected();
+
+    const code = e.code || '';
+    const key = e.key || '';
+
+    // Route arrow keys + space to Joystick 2 whenever the C64 is not waiting at a
+    // KERNAL line-input cursor (C64 games read $DC00 directly while leaving $DC02=$FF),
+    // and always allow Alt as a dedicated Joystick 2 fire button.
+    const joyMode = !isKernalCursorActive();
+    if (wasm_joystick) {
+      if (!isDown && joystickHeld.has(code)) {
+        joystickHeld.delete(code);
+        let cmd = code === 'Space' ? 'RELEASE_FIRE' : joyKeyUpMap[code];
+        const other = { ArrowUp: 'ArrowDown', ArrowDown: 'ArrowUp', ArrowLeft: 'ArrowRight', ArrowRight: 'ArrowLeft' }[code];
+        if (other && joystickHeld.has(other)) cmd = joyKeyDownMap[other];
+        if (cmd === 'RELEASE_FIRE' && ['Space', 'AltLeft', 'AltRight'].some(k => joystickHeld.has(k))) cmd = null;
+        if (cmd) sendJoystickEvent(cmd);
+        if (!keyPressedBuffer[code]) {
+          e.preventDefault?.();
+          return;
+        }
+      } else if (isDown && (code === 'AltLeft' || code === 'AltRight' || (joyMode && (joyKeyDownMap[code] || code === 'Space')))) {
+        if (e.repeat) {
+          e.preventDefault?.();
+          return;
+        }
+        joystickHeld.add(code);
+        const cmd = code === 'Space' ? 'PRESS_FIRE' : joyKeyDownMap[code];
+        if (cmd) sendJoystickEvent(cmd);
+        // Space also presses C64 Space ([7, 4], which has no CIA1 matrix conflict with PA4 fire)
+        // so cgetc()/kbhit()/"press space" prompts work alongside Joystick 2 fire.
+        if (code !== 'Space') {
+          e.preventDefault?.();
+          return;
+        }
+      }
+    }
+
+    if (typeof translateKey2 !== 'function') return;
+
+    if (isDown) {
+      if (e.repeat) {
+        e.preventDefault?.();
+        return;
+      }
+      if (code.toLowerCase().startsWith('shift')) {
+        return;
+      }
+      const c64code = translateKey2(code, key, false);
+      if (c64code !== undefined) {
+        e.preventDefault?.();
+        if (c64code.modifier != null) {
+          wasm_schedule_key(c64code.modifier[0], c64code.modifier[1], 1, 0);
+        }
+        keyPressedBuffer[code] = c64code;
+        wasm_schedule_key(c64code.raw_key[0], c64code.raw_key[1], 1, 0);
+      }
+    } else {
+      if (code.toLowerCase().startsWith('shift')) {
+        const c64code = translateKey2(code, key, true);
+        if (c64code && c64code.raw_key) {
+          wasm_schedule_key(c64code.raw_key[0], c64code.raw_key[1], 0, 1);
+        }
+        return;
+      }
+      const active = keyPressedBuffer[code];
+      if (active) {
+        e.preventDefault?.();
+        if (active.modifier != null) {
+          wasm_schedule_key(active.modifier[0], active.modifier[1], 0, 1);
+        }
+        wasm_schedule_key(active.raw_key[0], active.raw_key[1], 0, 1);
+        delete keyPressedBuffer[code];
+      } else {
+        const c64code = translateKey2(code, key, true);
+        if (c64code && c64code.raw_key) {
+          wasm_schedule_key(c64code.raw_key[0], c64code.raw_key[1], 0, 1);
+        }
+      }
+    }
+  }
+
+  function focusCanvas() {
+    document.getElementById('canvas')?.focus();
+  }
+
+  window.addEventListener('keydown', (e) => handleKeyEvent(e, true));
+  window.addEventListener('keyup', (e) => handleKeyEvent(e, false));
+  window.addEventListener('focus', focusCanvas);
+  window.addEventListener('blur', releaseAllInputs);
+  window.addEventListener('pointerdown', () => {
+    focusCanvas();
+    ensureAudioConnected();
+  });
+
+  function readRange(start, len) {
+    const out = {};
+    if (!Module._wasm_peek) return out;
+    for (let i = 0; i < len; i++) {
+      const addr = (start + i) & 0xffff;
+      const hexAddr = '$' + addr.toString(16).toUpperCase().padStart(4, '0');
+      out[hexAddr] = Module._wasm_peek(addr) & 0xff;
+    }
+    return out;
+  }
+
+  window.vc64Host = {
+    isReady: () => wasmReady && romsLoaded,
+    whenReady,
+    loadBIOS: loadCombinedOrSingleROM,
+    load1541ROM,
+    has1541ROM: checkHas1541ROM,
+    loadProgram,
+    pause: () => {
+      if (wasm_halt && running) {
+        wasm_halt();
+        running = false;
+      }
+    },
+    resume: () => {
+      if (wasm_run && !running) {
+        safeWasmRun();
+      }
+    },
+    reset: () => {
+      if (wasm_reset) {
+        wasm_reset();
+        releaseAllInputs();
+      }
+    },
+    focus: () => {
+      window.focus();
+      focusCanvas();
+      ensureAudioConnected();
+    },
+    isRunning: () => running,
+    setMuted: (m) => {
+      muted = Boolean(m);
+      if (gainNode) {
+        gainNode.gain.value = muted ? 0 : currentSoundVolume;
+      }
+    },
+    applyConfig: (cfg) => {
+      if (cfg && typeof cfg === 'object') {
+        currentConfig = { ...currentConfig, ...cfg };
+        applyCurrentConfigToWasm();
+      }
+      return { ...currentConfig };
+    },
+    getConfig: () => ({ ...currentConfig }),
+    readAddress: (addr) => {
+      if (!wasmReady || !Module._wasm_peek) return 0;
+      return Module._wasm_peek(addr & 0xffff) & 0xff;
+    },
+    writeAddress: (addr, val) => {
+      if (!wasmReady || !Module._wasm_poke) return;
+      Module._wasm_poke(addr & 0xffff, val & 0xff);
+    },
+    handleKeyEvent,
+    getDebugTree: () => {
+      if (!wasmReady) return { status: 'initializing' };
+      let romInfo = {};
+      try { romInfo = JSON.parse(wasm_rom_info()); } catch {}
+      return {
+        Runtime: 'VirtualC64Web (WASM)',
+        Running: running,
+        CPU_Cycles: getCpuCycles(),
+        Drive8_HasDisk: Boolean(wasm_has_disk && wasm_has_disk('drive8')),
+        Config: { ...currentConfig },
+        ROMs: romInfo,
+        CPU_Port: readRange(0x0000, 2),
+        VIC_II: readRange(0xd000, 0x2f),
+        SID: readRange(0xd400, 0x1d),
+        CIA_1: readRange(0xdc00, 0x10),
+        CIA_2: readRange(0xdd00, 0x10)
+      };
+    }
+  };
+
+  window.Module = {
+    preRun: [function() {
+      if (typeof ENV !== 'undefined') {
+        ENV.SDL_EMSCRIPTEN_KEYBOARD_ELEMENT = '#canvas';
+      }
+    }],
+    postRun: [InitWrappers],
+    onAbort: function(reason) {
+      initError = new Error('VirtualC64 failed to start: ' + reason);
+      notifyReady();
+    },
+    canvas: document.getElementById('canvas'),
+    print: function(t) { console.log('[vc64]', t); },
+    printErr: function(e) { console.warn('[vc64]', e); },
+    setStatus: function() {}
+  };
+})();
+</script>
+<script src="vc64.js" async></script>
+</body>
+</html>

@@ -149,7 +149,7 @@ describe('validateAssetByteLength (for #embed binary files)', function () {
 
 describe('C64 level2-data.c preset', function () {
   it('should expose the multicolor charset as a valid bitmap asset', function () {
-    var src = fs.readFileSync('presets/c64/level2-data.c', 'utf8');
+    var src = fs.readFileSync('examples/fullscroll-game/level2-data.c', 'utf8');
     var frags = scanTextForAssetFragments(src, false);
     assert.equal(frags.length, 2); // charset bitmap + charpad map
     assert.equal(frags[0].error, undefined);
@@ -158,7 +158,7 @@ describe('C64 level2-data.c preset', function () {
 });
 
 describe('CharPad tile maps', function () {
-  const src = () => fs.readFileSync('presets/c64/level2-data.c', 'utf8');
+  const src = () => fs.readFileSync('examples/fullscroll-game/level2-data.c', 'utf8');
 
   it('should find named arrays in C and asm source', function () {
     assert.deepEqual(findNamedArray('const byte a[2] = { 0x01, 0x02 /* x */ };\nbyte b[1]={0x03};', 'b'), [3]);
@@ -260,13 +260,15 @@ describe('Rust array assets', function () {
 });
 
 describe('Generic tile maps', function () {
-  const src = () => fs.readFileSync('presets/gb/bigmap.h', 'utf8');
+  const src = () => '/*{w:2,h:2,map:"tilemap",attrs:"attributes"}*/\n' +
+    'const unsigned char tiles[2][2] = {{0x00,0x01},{0x02,0x03}};\n' +
+    'const unsigned char attributes[2][2] = {{0x00,0x01},{0x00,0x01}};\n';
 
   it('should find 2D named arrays', function () {
     assert.deepEqual(findNamedArray('const unsigned char m[2][2] = {\n {0x01,0x02},\n {0x03,0x04},\n};', 'm'), [1, 2, 3, 4]);
   });
 
-  it('should validate the Game Boy bigmap and its attribute array', function () {
+  it('should validate a tile map and its attribute array', function () {
     var frags = scanTextForAssetFragments(src(), false);
     var frag = frags.find((f) => f.fmt && f.fmt.map == 'tilemap');
     assert.ok(frag);

@@ -4,6 +4,7 @@ import { BuildStep, BuildStepResult, gatherFiles, putWorkFile, anyTargetChanged,
 import { msvcErrorMatcher, re_crlf, re_msvc } from "../listingutils";
 import { loadWASMBinary } from "../wasmutils";
 import { populateWASIFiles, wasiFSAdapter } from "../wasiutils";
+import { recordWasiStdio } from "../stdio";
 
 // DASM writes its listing (-l) in a fixed-column layout, with tabs padding out
 // the columns. Once the tabs are expanded to 8-column stops the fields are:
@@ -362,6 +363,8 @@ export function assembleDASM(step: BuildStep): BuildStepResult {
         wasi.run();
     } catch (e) {
         crash = "" + e;
+    } finally {
+        recordWasiStdio(wasi);
     }
     const stdout = wasi.fds[1].getBytesAsString();
     const unresolved = {};

@@ -1,0 +1,30 @@
+{
+  "name": "Raster IRQ Library",
+  "category": "Tutorials: C",
+  "language": "c",
+  "main": "test_display_list.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "RASTER IRQ LIBRA",
+    "id": "64",
+    "prgName": "TEST_DISPLAY_LIS",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "test_display_list",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

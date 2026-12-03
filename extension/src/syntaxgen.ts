@@ -36,7 +36,7 @@ export const ASM_LANGUAGES: AsmLanguage[] = [
   {
     id: '8bws-6502', cpu: '6502',
     aliases: ['6502 Assembly', '6502'],
-    extensions: ['.dasm', '.ca65', '.xa', '.nesasm', '.acme'],
+    extensions: ['.dasm', '.ca65', '.xa', '.nesasm', '.acme', '.tass', '.64tass'],
     opcodes: uniq([...K.opcodes6502, ...K.opcodes65C02]),
     illegalOpcodes: K.illegalOpcodes6502,
     registers: K.registers6502,
@@ -45,7 +45,7 @@ export const ASM_LANGUAGES: AsmLanguage[] = [
     dotDirectives: uniq([...K.ca65Directives, ...K.sdasDirectives,
       // nesasm, xa
       'bank', 'db', 'dw', 'ds', 'inesprg', 'ineschr', 'inesmap', 'inesmir', 'rsset', 'rs',
-      'bin', 'asc', 'text']),
+      'bin', 'asc', 'text', 'enc', 'null']),
     dotFunctions: K.ca65Functions,
   },
   {

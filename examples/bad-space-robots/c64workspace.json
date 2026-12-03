@@ -1,0 +1,30 @@
+{
+  "name": "Bad Space Robots Bitmap Viewer",
+  "category": "Examples: Assembly Demos",
+  "language": "asm",
+  "main": "viewer-badspacerobots-c64.multi.asm",
+  "assembler": "dasm",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "BAD SPACE ROBOTS",
+    "id": "64",
+    "prgName": "VIEWER_BADSPACER",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "viewer-badspacerobots-c64.multi",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

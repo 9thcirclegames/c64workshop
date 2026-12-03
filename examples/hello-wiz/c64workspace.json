@@ -1,0 +1,30 @@
+{
+  "name": "Hello Wiz",
+  "category": "Tutorials: Other Languages",
+  "language": "wiz",
+  "main": "hello.wiz",
+  "assembler": "wiz",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "HELLO WIZ",
+    "id": "64",
+    "prgName": "HELLO",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "hello",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

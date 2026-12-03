@@ -1,0 +1,30 @@
+{
+  "name": "TGI Graphics Demo",
+  "category": "Examples: Games & Demos (C)",
+  "language": "c",
+  "main": "tgidemo.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "TGI GRAPHICS",
+    "id": "64",
+    "prgName": "TGIDEMO",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "tgidemo",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

@@ -24,7 +24,6 @@ which depends on the language:
 | --- | --- | --- |
 | C / C++ | `/*{w:8,h:8}*/` | `;` |
 | Assembly | `;;{w:8,h:8};;` | `;;` |
-| Verilog | `/*{w:8,h:8}*/` | `end` |
 | Rust (`.rs`) | `/*{w:8,h:8}*/` or `//{w:8,h:8}` | the array's closing `]` |
 
 **Each number needs a radix prefix.**
@@ -64,7 +63,7 @@ comment. The data block is the array literal after the `=`; its closing
 
 The JSON parser isn't strict, so you don't have to "quote" keys --
 `w:8` and `"w":8` mean the same thing.
-String *values* still need their quotes, though: `pal:"nes"`, `comp:"rletag"`.
+String *values* still need their quotes, though: `pal:"c64"`, `comp:"rletag"`.
 
 ### Gotchas
 
@@ -98,11 +97,8 @@ So in an assembly file you can't stack two `;;` headers — the second one
 looks like the end of the first. But you *can* drop a `/*{…}*/` header in
 the middle of a byte block; it will read up to the next `;`.
 
-`presets/nes/chr_generic.s` does this. One `;;` header describes all 256
-CHR tiles, and a `/*{…}*/` header near the end describes 15 of those same
-bytes as 16×16 sprites. The ranges overlap on purpose, so the editor
-shows the same data two ways. Just remember that any `;` inside the block
-will cut it short.
+Overlapping headers let the editor show the same data in more than one way.
+Just remember that any `;` inside a C block will cut that block short.
 
 ## Field reference
 
@@ -129,11 +125,9 @@ everything else falls back to a sensible default.
 | `remap` | — | Bit permutation applied to the word offset |
 | `reindex` | — | Per-column word/bit table |
 | `aspect` | `1` | Pixel aspect ratio for display only |
-| `art` | `false` | Apple II HGR artifact color; bit 7 is drawn as an extra column per word |
 | `palname` | — | Preferred palette name for preview |
 | `comp` | — | `"rletag"` = RLE-compressed block |
-| `map` | — | `"nesnt"` = NES nametable, `"charpad"` = C64 CharPad map, `"tilemap"` = generic tile map; not a bitmap |
-| `pacstrip` | — | Pac-Man/Namco vertical-strip layout |
+| `map` | — | `"charpad"` = C64 CharPad map, `"tilemap"` = generic tile map; not a bitmap |
 | `xform` | — | CSS transform. Parsed and stored but currently inert |
 
 ### Palette fields
@@ -144,7 +138,6 @@ A block with `pal` and no `w`/`h` describes a palette instead of an image.
 | --- | --- | --- |
 | `pal` | — | Palette decoding, see below |
 | `n` | — | Advisory entry count — the real count comes from the data |
-| `layout` | — | Grouped editor layout: `nes`, `astrocade`, `pacman`, `sms`, `gg` |
 | `name` | `"Palette N"` | Display name in the bitmap editor's palette dropdown |
 
 `pal` is either:
@@ -156,36 +149,16 @@ A block with `pal` and no `w`/`h` describes a palette instead of an image.
   The picker's color space is `1 << (sum of digits)` entries, which is why
   `pal:444` is a 4096-color chooser regardless of how many entries the
   block holds.
-- **A name**: `"nes"`, `"vcs"`, `"c64"`, `"gb"`, `"ap2lores"`,
-  `"astrocade"`, or `"pacman"`.
+- **A name**: `"c64"` for the C64 palette.
   An unknown name reports an error.
 
 Bitmaps pick up their colors from palette blocks **anywhere in the current
 project**, matched by entry count — a 4-color bitmap offers every 4-entry
-palette (and every 4-entry slice named by a `layout`) in a dropdown.
+palette in a dropdown.
 Projects fall back to a default palette when no palette block matches.
 
-```c
-/*{pal:"nes",layout:"nes"}*/
-const char PALETTE[8] = { 0x0F, 0x11,0x24,0x3C, 0x00, 0x01,0x15,0x25 };
-```
-
-SMS and Game Gear mode-4 palettes use `layout:"sms"` (or `"gg"`, the same
-split): the first 16 entries are the background palette and the next 16 are
-the sprite palette, matching the VDP's palette-select bit.
-
-```c
-/*{pal:222,n:32,layout:"sms"}*/
-const unsigned char PALETTE[32] = { ... };
-```
-
-`bpw` applies to palette blocks too — PC Engine palettes are 16-bit
-words, so their blocks carry `bpw:16` for correct parsing and write-back.
-
-In Apple II artifact-color mode (`art:1`), the artifact column (high bit) is
-shown as a half-transparent 2-color column at the end of each word's pixels,
-and is left alone by the transforms. `w` must include that column (e.g. `w:8` for one byte per
-row, of which seven pixels are visible and the eighth is the artifact bit).
+`bpw` applies to palette blocks too — set it when the source stores palette
+entries in words wider than 8 bits.
 
 ### Palette names
 
@@ -194,25 +167,20 @@ name a bitmap's preferred entry with `palname` so it opens with the matching
 palette:
 
 ```c
-/*{pal:"nes",layout:"nes",name:"Background"}*/
-const char BG_PALETTE[8] = { ... };
-/*{pal:"nes",layout:"nes",name:"Sprite"}*/
-const char SPR_PALETTE[8] = { ... };
-/*{w:16,h:16,bpp:1,np:2,pofs:8,brev:1,palname:"Sprite"}*/
-const char sprites[] = { ... };
+/*{pal:"c64",name:"C64 colors"}*/
+const unsigned char PALETTE[] = { ... };
+/*{w:24,h:21,bpp:1,palname:"C64 colors"}*/
+const unsigned char sprite[] = { ... };
 ```
 
-Unnamed palettes are numbered in source order (`Palette 1`, `Palette 2`, …)
-and get a prefix when there are sub-palettes like on NES (`Palette 3: Background 0`).
+Unnamed palettes are numbered in source order (`Palette 1`, `Palette 2`, …).
 
 ## Bit order and planes
 
 Two questions decide how the bits turn into pixels.
 
-**Where do bits start?** `brev:1` means **MSB is the leftmost pixel** — the
-usual arrangement for NES, Game Boy, TMS9918, VCS, and most tile-based
-hardware. Without it, the LSB is leftmost (Apple II HGR, some bitmap
-formats).
+**Where do bits start?** `brev:1` means **MSB is the leftmost pixel**.
+Without it, the LSB is leftmost.
 
 **How are colors decided?** Most formats use one of these two:
 
@@ -220,10 +188,6 @@ formats).
   packs two 16-color pixels per byte.
 - **`np:N`** — the bits of one pixel live in N separate words, `pofs`
   apart. Plane `p` supplies bits `p*bpp`.
-
-Game Boy 2bpp is `bpp:1,np:2,pofs:1,sl:2` — planes interleaved every
-other byte. NES 2bpp is `bpp:1,np:2,pofs:8` — plane 0 in bytes 0–7,
-plane 1 in bytes 8–15.
 
 ## The address model
 
@@ -287,56 +251,6 @@ A **negative** entry `-n` maps source bit `i` to destination bit `n-1`
 **and inverts it** — use it when the hardware stores the halves in the
 opposite order.
 
-### Worked example: NES 16×16 metasprite
-
-From `presets/nes/shoot2.c`:
-
-```c
-/*{w:16,h:16,bpp:1,count:16,brev:1,np:2,pofs:8,remap:[5,0,1,2,4,6,7,8,9,10,11,12]}*/
-```
-
-`sl` = 2, `wpimg` = 32, so the natural offset is `32n + 2y + xb`:
-
-| Source bit | Meaning | → | Dest bit | Contributes |
-| --- | --- | --- | --- | --- |
-| 0 | `xb` (left/right byte) | → | 5 | 32 |
-| 1,2,3 | `y0,y1,y2` | → | 0,1,2 | `y & 7` |
-| 4 | `y3` (top/bottom half) | → | 4 | 16 |
-| 5+ | image index `n` | → | 6+ | 64·n |
-
-Physical offset = `64n + 32·xb + 16·y3 + (y&7)`, plus `p*8` for the
-plane. That is exactly NES CHR: four 16-byte tiles per metasprite in
-8×16 sprite order — upper-left, lower-left, upper-right, lower-right.
-
-### Worked example: Game Boy 16×16 metasprite
-
-From `presets/gb/pakupaku.c`:
-
-```c
-/*{w:16,h:16,bpp:1,count:19,brev:1,np:2,pofs:1,sl:2,wpimg:64,remap:[5,1,2,3,4,0,6,7,8,9,10,11,12]}*/
-```
-
-Game Boy interleaves its two planes, so `pofs:1`: each plane gets one
-byte per 8-pixel row, and `sl:2` covers both planes of that row. The
-natural offset is therefore `64n + 2y + xb`, with `xb` in bit 0 and `y`
-in bits 1–4.
-
-The remap rearranges those bits as follows:
-
-| Source bit | Meaning | → | Dest bit | Contributes |
-| --- | --- | --- | --- | --- |
-| 0 | `xb` (left/right 8×8 tile) | → | 5 | 32 |
-| 1,2,3 | `y0,y1,y2` | → | 1,2,3 | `y & 7` |
-| 4 | `y3` (top/bottom half) | → | 4 | 16 |
-| 5 | unused | → | 0 | — |
-| 6+ | image index `n` | → | 6+ | 64·n |
-
-So the physical offset becomes `64n + 32·xb + 16·y3 + 2·(y&7)`, plus `p`
-for the plane. That is upper-left, lower-left, upper-right, lower-right —
-the tile order pakupaku's OAM code expects. Bit 5 is unused only because
-`y` never exceeds 15 here; mapping it to bit 0 keeps the remap a proper
-permutation of the range.
-
 ### `remap` must be a bijection
 
 In other words, if you do it in reverse, you get the original order back.
@@ -344,19 +258,7 @@ In other words, if you do it in reverse, you get the original order back.
 The size check computes the required data length as `max over n,i of
 remap(n*wpimg + i)` for `i` in `[0, wpimg)`, plus one. If your remap
 isn't a permutation of that range, the maximum comes out wrong and you
-get a spurious *"Expected N values, found M"* error. This is why the
-Game Boy example above bothers to map the unused bit 5 down to bit 0
-instead of leaving it alone — the mapping is never exercised during
-decoding, but it keeps the range exact.
-
-### Other patterns in the tree
-
-| Format | Meaning |
-| --- | --- |
-| `remap:[0,1,2,4,5,6,7,8,9,10,11,12]` | NES 8×8: doubles the image stride to 16 bytes so the two 8-byte planes fit |
-| `remap:[4,0,1,2,3,5,6,7,8,9]` | TMS9918 16×16 sprite: UL, LL, UR, LR (ColecoVision, MSX) |
-| `remap:[-5,0,1,2,3,5,6,7,8,9]` | Same, with the halves stored right-first |
-| `remap:[3,0,1,2,4,5,6,7,8,9,10]` | Galaxian/Scramble 16×16 sprite |
+get a spurious *"Expected N values, found M"* error.
 
 ## `reindex`
 
@@ -367,13 +269,7 @@ within the row**: `>> 3` gives the word offset added to the row base, `&
 means word 1, bit 7. Because it drives the offset directly, the automatic
 `ofs0 += 1` advance is disabled.
 
-It exists for hardware where pixel order within a row is not linear —
-notably VCS playfields, where the three playfield registers are not all
-in the same bit order:
-
-```asm
-;;{w:20,h:10,flip:1,reindex:[4,5,6,7,15,14,13,12,11,10,9,8,16,17,18,19]};;
-```
+It exists for data where pixel order within a row is not linear.
 
 ## Special modes
 
@@ -384,35 +280,17 @@ sets the current value, and a tag byte is followed by a repeat count
 (count 0 = end). Decompression happens before decoding, so the editor
 shows the expanded image. Currently, these asset blocks are view-only.
 
-### `map:"nesnt"`
-
-The block is an NES nametable, not a bitmap. `w`/`h` are in **tiles**
-(default 32×30) and the block is rendered as a tilemap using the project's
-CHR data, with a map editor instead of a pixel editor. Usually paired with
-`comp:"rletag"`:
-
-```c
-/*{w:32,h:30,bpp:8,comp:"rletag",map:"nesnt"}*/
-```
-Currently, these asset blocks are view-only.
-
 ### `map:"tilemap"`
 
 The block is a `w`×`h` grid of tile indices (one value per cell, `w`/`h` in
-**tiles**), drawn with the project's 8×8 tile bitmaps and shown as a
-read-only preview. Any tile bitmap block with at least as many tiles as the
-highest index in the map is used. An optional `attrs` names a parallel array
-of the same size holding CGB-style attribute bytes: bits 0-2 are the palette
-number (colors are offset by 4 × palette, so the preview needs a palette
-with enough entries), bit 5 flips X and bit 6 flips Y. Arrays are found by
-name in the project, and may be 2D (`map[66][156]`).
+**tiles**), shown as a read-only preview using the project's tile bitmaps.
+Any tile bitmap block with at least as many tiles as the highest index in
+the map is used.
 
 ```c
-/*{w:156,h:66,map:"tilemap",attrs:"bigmap_map_attributes"}*/
-const unsigned char bigmap_map[66][156] = { ... };
+/*{w:20,h:12,map:"tilemap"}*/
+const unsigned char tilemap[12][20] = { ... };
 ```
-
-See `presets/gb/bigmap.h`.
 
 ### `map:"charpad"`
 
@@ -421,33 +299,6 @@ A C64 CharPad map: `w`×`h` tile indices, each tile `tw`×`th` chars. `chars`,
 is `"tile"` (default) or `"char"`, `mc:0` selects hires, and `bg`, `mca`,
 `mcb` are the screen and shared multicolor colors.
 See `presets/c64/level2-data.c`. Currently view-only.
-
-### `pacstrip:1`
-
-Pac-Man / Namco arcade layout: 8-byte vertical strips of 4 rows × 8
-columns, 2bpp packed as bit `y` plus bit `y+4`, X/Y mirrored within each
-strip. Tiles (8×8) use 2 strips; sprites (16×16) use 8 strips in hardware
-order. The mode implies 4 colors regardless of `bpp`.
-
-```c
-/*{w:8,h:8,count:256,bpp:2,pacstrip:1}*/
-/*{w:16,h:16,count:64,bpp:2,pacstrip:1}*/
-```
-
-### `art:1`
-
-Apple II HGR artifact color: bit 7 of each byte selects the color set. Each
-group of eight columns is drawn as its seven pixels, then the artifact bit
-itself as a half-transparent two-color pixel (palette entry 0 or 1), so its
-state is visible. Click or drag that column to toggle it.
-
-Because the artifact bit is part of the image data, `w` must include it:
-`w:8` for a byte-per-row image, `w:16` for two bytes per row (each gets its
-own artifact column). `w:7,art:1` has no room for bit 7 and is
-rejected by the Asset Editor.
-
-With `brev` (MSB first) the artifact bit is the first column of each group
-instead of the last. Flips, rotations and pastes skip the artifact columns.
 
 ## Validation
 
@@ -459,10 +310,9 @@ required = max(remap(n*wpimg + i))  +  planeExtent  +  1  +  skip
 planeExtent = (np-1)*pofs, or 0 if that is smaller than wpimg
 ```
 
-The `planeExtent` rule distinguishes the two plane layouts: when planes
-are interleaved (`pofs < wpimg`, Game Boy/SMS) the plane bytes are already
-inside each image block; when planes are stored as separate blocks
-(`pofs >= wpimg`, NES) the extra plane is counted at the end.
+The `planeExtent` rule distinguishes interleaved planes from planes stored
+in separate blocks: the former are already inside each image block, while
+the latter add their extent at the end.
 
 A mismatch shows as **"Expected N value(s), found M"** in the Asset
 Editor tab. When that happens, check things in this order:
@@ -479,26 +329,8 @@ Editor tab. When that happens, check things in this order:
 
 Some recipes you can copy and paste:
 
-| Platform | Header |
+| Asset | Header |
 | --- | --- |
-| NES 8×8 CHR | `/*{w:8,h:8,bpp:1,count:256,brev:1,np:2,pofs:8,remap:[0,1,2,4,5,6,7,8,9,10,11,12]}*/` |
-| NES 16×16 metasprite | `/*{w:16,h:16,bpp:1,count:16,brev:1,np:2,pofs:8,remap:[5,0,1,2,4,6,7,8,9,10,11,12]}*/` |
-| NES palette | `/*{pal:"nes",layout:"nes"}*/` |
-| NES nametable | `/*{w:32,h:30,bpp:8,comp:"rletag",map:"nesnt"}*/` |
-| Game Boy 8×8 tile | `/*{w:8,h:8,bpp:1,count:4,brev:1,np:2,pofs:1,sl:2}*/` |
-| Game Boy 16×16 metasprite | `/*{w:16,h:16,bpp:1,count:19,brev:1,np:2,pofs:1,sl:2,wpimg:64,remap:[5,1,2,3,4,0,6,7,8,9,10,11,12]}*/` |
-| ColecoVision / MSX sprite | `/*{w:16,h:16,brev:1,remap:[4,0,1,2,3,5,6,7,8,9],count:2}*/` |
-| ColecoVision layered 2-plane sprite | `/*{w:16,h:16,remap:[-5,0,1,2,3,5,6,7,8,9],count:5,np:2}*/` |
 | C64 hires sprite | `/*{w:24,h:21,bpp:1,brev:1,wpimg:64,aspect:1,count:3}*/` |
 | C64 multicolor sprite | `/*{w:12,h:21,bpp:2,brev:1,wpimg:64,count:4,aspect:2}*/` |
-| VCS sprite | `;;{w:8,h:16,brev:1,flip:1};;` |
-| VCS palette | `;;{pal:"vcs"};;` |
-| Galaxian/Scramble tile ROM | `/*{w:16,h:16,remap:[3,0,1,2,4,5,6,7,8,9,10],brev:1,np:2,pofs:2048,count:64}*/` |
-| Pac-Man tiles / sprites | `/*{w:8,h:8,count:256,bpp:2,pacstrip:1}*/` · `/*{w:16,h:16,count:64,bpp:2,pacstrip:1}*/` |
-| Pac-Man color PROM | `/*{pal:"pacman",n:32}*/` |
-| SMS / Game Gear mode-4 palette | `/*{pal:222,n:32,layout:"sms"}*/` (GG: `pal:444`) |
-| Astrocade | `/*{w:16,h:16,bpp:2,brev:1}*/` · `/*{pal:"astrocade",layout:"astrocade"}*/` |
-| Williams | `/*{w:16,h:16,bpp:4,brev:1}*/` |
-| PC Engine 16×16 sprite | `/*{w:16,h:16,bpp:1,count:3,brev:1,np:4,pofs:16,sl:1,bpw:16,wpimg:64}*/` |
-| Apple II HGR | `/*{w:8,h:8,bpp:1,count:96}*/` (LSB-first, no `brev`) |
-| Verilog 16-bit words | `/*{w:16,h:16,bpw:16,count:5}*/` |
+| C64 palette | `/*{pal:"c64"}*/` |

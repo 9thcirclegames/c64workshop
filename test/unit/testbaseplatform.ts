@@ -16,9 +16,6 @@ import {
   OpcodeMetadata,
   Platform,
   getToolForFilename_6502,
-  getToolForFilename_z80,
-  getToolForFilename_6809,
-  getToolForFilename_arm32,
   getOpcodeMetadata_6502,
   cpuStateToLongString_6502,
   cpuStateToLongString_Z80,
@@ -173,7 +170,6 @@ describe('Tool Filename Detection', function () {
     });
 
     it('should detect special formats', function () {
-      assert.strictEqual(getToolForFilename_6502('test.ecs'), 'ecs');
       assert.strictEqual(getToolForFilename_6502('test.cpp'), 'oscar64');
       assert.strictEqual(getToolForFilename_6502('test.cc'), 'oscar64');
       assert.strictEqual(getToolForFilename_6502('test.o64'), 'oscar64');
@@ -190,57 +186,6 @@ describe('Tool Filename Detection', function () {
     });
   });
 
-  describe('Z80 tools', function () {
-    it('should detect C language', function () {
-      assert.strictEqual(getToolForFilename_z80('test.c'), 'sdcc');
-      assert.strictEqual(getToolForFilename_z80('code.h'), 'sdcc');
-    });
-
-    it('should detect assembly language', function () {
-      assert.strictEqual(getToolForFilename_z80('test.s'), 'sdasz80');
-      assert.strictEqual(getToolForFilename_z80('test.sgb'), 'sdasgb');
-      assert.strictEqual(getToolForFilename_z80('test.ns'), 'naken');
-    });
-
-    it('should detect special formats', function () {
-      assert.strictEqual(getToolForFilename_z80('test.scc'), 'sccz80');
-      assert.strictEqual(getToolForFilename_z80('test.z'), 'zmac');
-      assert.strictEqual(getToolForFilename_z80('test.wiz'), 'wiz');
-    });
-
-    it('should default to zmac for unknown extensions', function () {
-      assert.strictEqual(getToolForFilename_z80('unknown'), 'zmac');
-    });
-  });
-
-  describe('ARM32 tools', function () {
-    it('should detect assembly language', function () {
-      assert.strictEqual(getToolForFilename_arm32('test.vasm'), 'vasmarm');
-      assert.strictEqual(getToolForFilename_arm32('test.armips'), 'armips');
-    });
-
-    it('should default to armtcc', function () {
-      assert.strictEqual(getToolForFilename_arm32('test.c'), 'armtcc');
-      assert.strictEqual(getToolForFilename_arm32('test.s'), 'armtcc');
-      assert.strictEqual(getToolForFilename_arm32('unknown'), 'armtcc');
-    });
-  });
-
-  describe('6809 tools', function () {
-    it('should detect C language', function () {
-      assert.strictEqual(getToolForFilename_6809('test.c'), 'cmoc');
-      assert.strictEqual(getToolForFilename_6809('code.h'), 'cmoc');
-    });
-
-    it('should detect assembly language', function () {
-      assert.strictEqual(getToolForFilename_6809('test.xasm'), 'xasm6809');
-      assert.strictEqual(getToolForFilename_6809('test.lwasm'), 'lwasm');
-    });
-
-    it('should default to cmoc', function () {
-      assert.strictEqual(getToolForFilename_6809('unknown'), 'cmoc');
-    });
-  });
 });
 
 describe('Opcode Metadata', function () {
@@ -697,4 +642,3 @@ describe('inspectSymbol', function () {
     assert.ok(result === null);
   });
 });
-

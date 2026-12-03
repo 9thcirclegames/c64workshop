@@ -1,20 +1,59 @@
 
 import localforage from "localforage";
 import { Platform } from "../common/baseplatform";
+import { parseWorkspaceConfig } from "../common/pipeline/workspaceconfig";
 import { bytesToFileData, fetchWithBinary, getBasePlatform } from "../common/util";
-import { FileProvider, buildWorkerMessage, getListingForFile, mergeSegments, processListings, resolveDependencies, stripLocalPath } from "../common/projectcore";
-import { BuildArgLists, BuildSymbolLists, CodeListing, CodeListingMap, Dependency, FileData, Segment, WorkerErrorResult, WorkerItemUpdate, WorkerMessage, WorkerOutputResult, WorkerResult, isErrorResult, isOutputResult } from "../common/workertypes";
+import { FileProvider, buildWorkerMessage, getListingForFile, mergeSegments, processListings, resolveDependencies, resolveWorkspaceDiskFiles, stripLocalPath } from "../common/projectcore";
+import { BuildArgLists, BuildArtifacts, BuildSymbolLists, CodeListing, CodeListingMap, Dependency, FileData, Segment, WorkerErrorResult, WorkerItemUpdate, WorkerMessage, WorkerOutputResult, WorkerResult, isErrorResult, isOutputResult } from "../common/workertypes";
 
 export interface ProjectFilesystem {
   getFileData(path: string): Promise<FileData>;
   setFileData(path: string, data: FileData): Promise<void>;
+  writeFileImmediate?(path: string, data: FileData): Promise<void>;
   onFileSystemUpdate(callback: (path: string) => void): void;
+}
+
+// Encode one component at a time so an include cannot escape the workspace.
+function safeExamplePath(path: string): string | null {
+  try {
+    const parts = path.split('/').map(decodeURIComponent);
+    if (parts.some(part => !part || part === '.' || part === '..' || /[\/%\\\x00-\x1f\x7f]/.test(part))) return null;
+    return parts.map(encodeURIComponent).join('/');
+  } catch {
+    return null;
+  }
+}
+
+/** Return the examples directory containing a same-origin imported file, if safe. */
+export function getExamplesWorkspacePrefix(importURL: string, baseURL: string): string | null {
+  try {
+    const base = new URL(baseURL);
+    const imported = new URL(importURL, base);
+    if (!/^https?:$/.test(base.protocol) || imported.origin !== base.origin || imported.username || imported.password) return null;
+    const parts = imported.pathname.split('/');
+    if (parts.length < 4 || parts[0] !== '' || parts[1] !== 'examples') return null;
+    const relative = safeExamplePath(parts.slice(2).join('/'));
+    if (!relative) return null;
+    const safeParts = relative.split('/');
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(safeParts[0])) return null;
+    return '/examples/' + safeParts.slice(0, -1).join('/');
+  } catch {
+    return null;
+  }
 }
 
 export class WebPresetsFileSystem implements ProjectFilesystem {
   preset_id: string;
-  constructor(platform_id: string) {
+  private examplesPrefix?: string;
+  constructor(platform_id: string, examplesPrefix?: string | null) {
     this.preset_id = getBasePlatform(platform_id); // remove .suffix from preset name
+    if (examplesPrefix != null) {
+      // Reuse the URL validator for caller-provided prefixes as well as imports.
+      const cleanPrefix = examplesPrefix.replace(/\/$/, '');
+      const validated = getExamplesWorkspacePrefix(cleanPrefix + '/file', 'http://localhost/');
+      if (!validated || validated !== cleanPrefix) throw new Error('Invalid examples workspace prefix');
+      this.examplesPrefix = validated;
+    }
   }
   async getRemoteFile(path: string): Promise<FileData> {
     // always fetch bytes, then sniff the content -- the extension alone can't
@@ -23,11 +62,18 @@ export class WebPresetsFileSystem implements ProjectFilesystem {
     return data instanceof Uint8Array ? bytesToFileData(path, data) : data;
   }
   async getFileData(path: string): Promise<FileData> {
-    // found on remote fetch?
-    var webpath = "presets/" + this.preset_id + "/" + path;
-    var data = await this.getRemoteFile(webpath);
-    if (data) console.log("read", webpath, data.length, 'bytes');
-    return data;
+    const clean = path.replace(/^\/+/, "");
+    if (this.examplesPrefix) {
+      const relative = safeExamplePath(clean);
+      if (!relative) return null;
+      const url = `${this.examplesPrefix}/${relative}`;
+      // A scoped lookup must not follow redirects to a different origin.
+      const response = await fetch(url, { mode: 'same-origin', redirect: 'error' });
+      if (response.status === 403 || response.status === 404) return null;
+      if (!response.ok) throw new Error('Error ' + response.status + ' loading ' + url);
+      return bytesToFileData(path, new Uint8Array(await response.arrayBuffer()));
+    }
+    return this.getRemoteFile("examples/" + clean);
   }
   async setFileData(path: string, data: FileData): Promise<void> {
     // not implemented
@@ -98,14 +144,23 @@ type BuildResultCallback = (result: WorkerResult) => void;
 type BuildStatusCallback = (busy: boolean) => void;
 type IterateFilesCallback = (path: string, data: FileData) => void;
 
+export interface GeneratedProjectFile {
+  path: string;
+  data: FileData;
+  format?: string;
+  listingKey?: string;
+}
+
 function isEmptyString(text: FileData) {
   return typeof text == 'string' && text.trim && text.trim().length == 0;
 }
 
 export class CodeProject {
   filedata: { [path: string]: FileData } = {};
+  generatedFiles: { [path: string]: GeneratedProjectFile } = {};
   listings: CodeListingMap;
   segments: Segment[];
+  artifacts: BuildArtifacts = null;
   mainPath: string;
   pendingWorkerMessages = 0;
   tools_preloaded = {};
@@ -115,6 +170,7 @@ export class CodeProject {
   isCompiling: boolean = false;
   filename2path = {}; // map stripped paths to full paths
   filesystem: ProjectFilesystem;
+  private persistedWriteVersions = new Map<string, number>();
   dataItems: WorkerItemUpdate[];
   remoteTool?: string;
   // per-project build overrides, applied under the source's own directives.
@@ -153,7 +209,7 @@ export class CodeProject {
     filesystem.onFileSystemUpdate(async (path: string) => {
       if (path in this.filedata) {
         var data = await this.filesystem.getFileData(path);
-        if (data) {
+        if (data != null) {
           this.updateFile(path, data);
           if (this.onFileChanged) this.onFileChanged(path, data);
         }
@@ -213,9 +269,16 @@ export class CodeProject {
   getToolForFilename(path) {
     if (this.remoteTool) {
       return "remote:" + this.remoteTool;
-    } else {
-      return this.platform.getToolForFilename(path);
     }
+    if (path && path === this.mainPath && typeof this.filedata['c64workspace.json'] === 'string') {
+      try {
+        const wsCfg = parseWorkspaceConfig(this.filedata['c64workspace.json'] as string);
+        if (wsCfg.assembler) return wsCfg.assembler;
+      } catch {
+        // fall through to filename-based detection
+      }
+    }
+    return this.platform.getToolForFilename(path);
   }
 
   preloadTool(tool: string) {
@@ -230,9 +293,11 @@ export class CodeProject {
     readFile: async (path: string) => (await this.loadFiles([path]))[0]?.data ?? null,
   };
 
-  loadFileDependencies(text: string): Promise<Dependency[]> {
-    return resolveDependencies(this.fileProvider, this.mainPath, text, this.platform_id,
+  async loadFileDependencies(text: string): Promise<Dependency[]> {
+    const deps = await resolveDependencies(this.fileProvider, this.mainPath, text, this.platform_id,
       (path) => this.getToolForFilename(path));
+    await resolveWorkspaceDiskFiles(this.fileProvider, this.filedata['c64workspace.json'], deps);
+    return deps;
   }
 
   okToSend(): boolean {
@@ -244,6 +309,16 @@ export class CodeProject {
   }
 
   buildWorkerMessage(depends: Dependency[]): WorkerMessage {
+    var allDeps = depends ? depends.slice() : [];
+    var wsData = this.filedata['c64workspace.json'];
+    if (wsData != null && !allDeps.some((d) => d.filename === 'c64workspace.json')) {
+      allDeps.push({
+        path: 'c64workspace.json',
+        filename: 'c64workspace.json',
+        link: false,
+        data: wsData,
+      });
+    }
     var { msg, filename2path, preloads } = buildWorkerMessage({
       mainPath: this.mainPath,
       mainData: this.getFile(this.mainPath),
@@ -252,7 +327,7 @@ export class CodeProject {
       symbols: this.buildSymbols,
       buildArgs: this.buildArgs,
       dataItems: this.dataItems,
-    }, depends);
+    }, allDeps);
     Object.assign(this.filename2path, filename2path);
     for (var tool of preloads) this.preloadTool(tool);
     return msg;
@@ -273,12 +348,12 @@ export class CodeProject {
       // look in cache
       if (path in this.filedata) { // found in cache?
         var data = this.filedata[path];
-        if (data) {
+        if (data != null) {
           addResult(path, data);
         }
       } else {
         var data = await this.filesystem.getFileData(path);
-        if (data) {
+        if (data != null) {
           this.filedata[path] = data; // do not update store, just cache
           addResult(path, data);
         } else {
@@ -328,12 +403,31 @@ export class CodeProject {
   updateFile(path: string, text: FileData) {
     if (this.filedata[path] == text) return; // unchanged, don't update
     this.updateFileInStore(path, text); // TODO: isBinary
+    this.applyFileUpdate(path, text);
+  };
+
+  /** Import workflows must not report success until storage accepted the file. */
+  async updateFilePersisted(path: string, text: FileData): Promise<void> {
+    const original = this.filedata[path];
+    const version = (this.persistedWriteVersions.get(path) || 0) + 1;
+    this.persistedWriteVersions.set(path, version);
+    if (this.filesystem.writeFileImmediate) {
+      await this.filesystem.writeFileImmediate(path, text);
+    } else {
+      await this.filesystem.setFileData(path, text);
+    }
+    if (original !== text && this.persistedWriteVersions.get(path) === version && this.filedata[path] === original) {
+      this.applyFileUpdate(path, text);
+    }
+  }
+
+  private applyFileUpdate(path: string, text: FileData): void {
     this.filedata[path] = text;
     if (this.okToSend()) {
       if (this.callbackBuildStatus) this.callbackBuildStatus(true);
       this.sendBuild();
     }
-  };
+  }
 
   setMainFile(path: string) {
     this.mainPath = path;
@@ -352,6 +446,61 @@ export class CodeProject {
   processBuildResult(data: WorkerOutputResult<any>) {
     this.processBuildListings(data);
     this.processBuildSegments(data);
+    this.artifacts = data.artifacts || null;
+    this.updateGeneratedFiles();
+  }
+
+  private updateGeneratedFiles() {
+    const next: { [path: string]: GeneratedProjectFile } = {};
+    const outDir = (this.artifacts?.outputDir || 'build').replace(/^\/+|\/+$/g, '') || 'build';
+    if (this.artifacts && Array.isArray(this.artifacts.entries)) {
+      for (const entry of this.artifacts.entries) {
+        const cleanName = entry.filename.replace(/^.*\//, '');
+        if (!cleanName) continue;
+        const genPath = `${outDir}/${cleanName}`;
+        next[genPath] = {
+          path: genPath,
+          data: entry.data,
+          format: entry.format,
+        };
+      }
+    }
+    if (this.listings) {
+      for (const lstKey of Object.keys(this.listings)) {
+        const lst = this.listings[lstKey];
+        if (!lst) continue;
+        const text = lst.text || lst.assemblyfile?.text || lst.sourcefile?.text;
+        if (!text) continue;
+        const cleanBase = lstKey.replace(/^.*\//, '');
+        if (!cleanBase) continue;
+        const cleanLst = /\.lst$/i.test(cleanBase)
+          ? cleanBase
+          : cleanBase.replace(/\.[^.]+$/, '') + '.lst';
+        const genPath = `${outDir}/${cleanLst}`;
+        if (next[genPath]) continue;
+        next[genPath] = {
+          path: genPath,
+          data: text,
+          format: 'lst',
+          listingKey: lstKey,
+        };
+      }
+    }
+    this.generatedFiles = next;
+  }
+
+  getGeneratedFile(path: string): GeneratedProjectFile | undefined {
+    return this.generatedFiles[path];
+  }
+
+  iterateGeneratedFiles(callback: (file: GeneratedProjectFile) => void) {
+    for (const key of Object.keys(this.generatedFiles)) {
+      callback(this.generatedFiles[key]);
+    }
+  }
+
+  getArtifacts(): BuildArtifacts {
+    return this.artifacts;
   }
 
   processBuildSegments(data: WorkerOutputResult<any>) {
@@ -399,4 +548,3 @@ export function createNewPersistentStore(storeid: string): LocalForage {
   });
   return store;
 }
-

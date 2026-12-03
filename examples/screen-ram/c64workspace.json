@@ -1,0 +1,30 @@
+{
+  "name": "Screen RAM",
+  "category": "Tutorials: C",
+  "language": "c",
+  "main": "screen_ram.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "SCREEN RAM",
+    "id": "64",
+    "prgName": "SCREEN_RAM",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "screen_ram",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

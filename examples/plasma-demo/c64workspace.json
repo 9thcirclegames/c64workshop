@@ -1,0 +1,30 @@
+{
+  "name": "Plasma Demo",
+  "category": "Examples: Games & Demos (C)",
+  "language": "c",
+  "main": "plasma.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "PLASMA DEMO",
+    "id": "64",
+    "prgName": "PLASMA",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "plasma",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

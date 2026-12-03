@@ -1,0 +1,30 @@
+{
+  "name": "Sprite Multiplexing Library",
+  "category": "Tutorials: C",
+  "language": "c",
+  "main": "test_multispritelib.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "SPRITE MULTIPLEX",
+    "id": "64",
+    "prgName": "TEST_MULTISPRITE",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "test_multispritelib",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

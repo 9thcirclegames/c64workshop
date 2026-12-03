@@ -3,7 +3,6 @@ import { describe, it } from "mocha";
 import { Z80 } from "../../src/common/cpu/ZilogZ80";
 import { BasicHeadlessMachine } from "../../src/common/devices";
 import { ProbeRecorder, compactProbeLines } from "../../src/common/probe";
-import { PacmanMachine } from "../../src/machine/pacman";
 
 function makeBus(mem: Uint8Array) {
   return {
@@ -107,28 +106,5 @@ describe('Probe log line compaction', function () {
     const byClk: { [clk: number]: number } = {};
     for (let i = 0; i < 10; i += 3) byClk[i] = i;
     assert.deepStrictEqual(compactProbeLines(byClk), [0, 3, 6, 9]);
-  });
-});
-
-describe('Pacman probing', function () {
-  it('should not reset and should record data when the probe is toggled', function () {
-    const m = new PacmanMachine();
-    m.rom.fill(0);
-    // LD A,$42 ; NOP ; LD B,$13
-    m.rom.set([0x3e, 0x42, 0x00, 0x06, 0x13], 0);
-    m.advanceCPU();
-    m.advanceCPU();
-    const before = m.saveState().c;
-    assert.strictEqual(before.PC, 3);
-
-    const rec = new ProbeRecorder(m);
-    m.connectProbe(rec);
-    assert.strictEqual(m.saveState().c.PC, before.PC, 'probe toggle must not reset Pacman');
-
-    m.advanceCPU();
-    assert.ok(rec.idx > 0, 'Pacman probe should record execute/clocks');
-
-    m.connectProbe(null);
-    assert.strictEqual(m.saveState().c.PC, 5);
   });
 });

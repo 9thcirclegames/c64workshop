@@ -24,10 +24,11 @@ import { buildProducts } from '../common/workertypes';
 import { DebugSymbols } from '../common/baseplatform';
 import type { BuildInfo } from './debugservice';
 import { parseSymbolFile } from '../common/symbols/symbolfile';
-import { romBytes, type CompileResult } from './testlib';
+import { romBytes, sourceWorkspace, type CompileResult } from './testlib';
 import { ROM_PLATFORMS } from '../common/detect';
 import { ensureToolchains, toolRoot, toolchainProvidesTool, toolchainSupportsPlatform } from './toolroot';
 import { TOOL_META } from '../common/toolmeta';
+import { parseWorkspaceConfig } from '../common/pipeline/workspaceconfig';
 
 interface Args {
   [key: string]: string | true | string[];
@@ -134,7 +135,8 @@ interface Build {
 async function compileSource(args: Args, source: string, platform: string): Promise<Build & { result: CompileResult }> {
   const { compileSourceFile, getToolForFilename, initialize, preload, TOOLS } = await import('./testlib');
   await initialize();
-  const tool = str(args, 'tool') || getToolForFilename(source, platform);
+  const ws = platform.split('.')[0] === 'c64' ? sourceWorkspace(source) : null;
+  const tool = (ws && parseWorkspaceConfig(ws.text).assembler) || str(args, 'tool') || getToolForFilename(source, platform);
   if (!TOOLS[tool]) {
     fail('build', `Unknown tool: ${tool}. Use list-tools to see available tools.`);
   }
@@ -168,7 +170,7 @@ async function doBuild(args: Args, positional: string[]): Promise<void> {
     source = resolved.source;
     resolvedPlatform = resolved.platform;
   }
-  const platform = platformArg || resolvedPlatform || await inferPlatform('build', source);
+  const platform = platformArg || resolvedPlatform || (sourceWorkspace(source) ? 'c64' : undefined) || await inferPlatform('build', source);
   const built = await compileSource(args, source, platform);
 
   const outputFile = str(args, 'output');
@@ -294,7 +296,7 @@ async function openProgram(command: string, args: Args, input: string): Promise<
   let built: Awaited<ReturnType<typeof compileSource>> | undefined;
   let platformId = platformArg || resolvedPlatform || ROM_PLATFORMS[path.extname(input).toLowerCase()];
   if (!looksLikeROM(input)) {
-    if (!platformId) platformId = await inferPlatform(command, input);
+    if (!platformId) platformId = sourceWorkspace(input) ? 'c64' : await inferPlatform(command, input);
     built = await compileSource(args, input, platformId);
     symbols = built.symbolmap;
     if (built.rom) {
@@ -406,7 +408,8 @@ async function writeScreenshot(video: ReturnType<EmuTarget['getVideo']>, pngFile
 // platform detection
 
 function presetsDir(): string | null {
-  for (const dir of [path.resolve(toolRoot(), 'presets'), path.resolve(__dirname, '../../presets')]) {
+  for (const dir of [path.resolve(toolRoot(), 'examples'), path.resolve(toolRoot(), 'presets'),
+                     path.resolve(__dirname, '../../examples'), path.resolve(__dirname, '../../presets')]) {
     if (fs.existsSync(dir)) return dir;
   }
   return null;
@@ -429,7 +432,12 @@ async function detectPath(input: string) {
   const platforms = Object.keys(PLATFORM_PARAMS).filter((p) => p.indexOf('.') < 0);
   if (presets) {
     for (const p of fs.readdirSync(presets)) {
-      if (platforms.includes(p)) listing[p] = fs.readdirSync(path.join(presets, p));
+      const dir = path.join(presets, p);
+      if (!fs.statSync(dir).isDirectory() || p.startsWith('.')) continue;
+      if (platforms.includes(p)) listing[p] = fs.readdirSync(dir);
+      else if (fs.existsSync(path.join(dir, 'c64workspace.json'))) {
+        (listing.c64 || (listing.c64 = [])).push(...fs.readdirSync(dir));
+      }
     }
   }
   const read = (f: string) => {
@@ -459,6 +467,17 @@ async function inferPlatform(command: string, input: string): Promise<string> {
  */
 async function resolveDirectory(command: string, input: string, platformArg?: string):
   Promise<{ source: string; platform: string }> {
+  const configPath = path.join(input, 'c64workspace.json');
+  if ((!platformArg || platformArg.split('.')[0] === 'c64') && fs.existsSync(configPath)) {
+    const config = parseWorkspaceConfig(fs.readFileSync(configPath, 'utf8'));
+    if (config.main) {
+      const root = path.resolve(input);
+      const source = path.resolve(root, config.main);
+      if (!source.startsWith(root + path.sep) || !fs.existsSync(source) || !fs.statSync(source).isFile())
+        fail(command, `Workspace main file '${config.main}' is not a file inside ${input}.`);
+      return { source, platform: platformArg || 'c64' };
+    }
+  }
   const { isClearWinner } = await import('../common/detect');
   const detections = await detectPath(input);
   const d = (platformArg && detections.find((x) => x.platform === platformArg)) || detections[0];
@@ -546,6 +565,7 @@ async function doNew(args: Args, positional: string[]): Promise<void> {
   if (!positional[0]) fail('new', 'Usage: 8bws new <platform>/<preset> [dir] [--libs] [--force]. Run 8bws presets to list them.');
   const { copyTemplate, findTemplate } = await import('./presets');
   const { platform, template } = findTemplate(await openPresetIndex(), positional[0]);
+  await ensureToolchains();
   const presets = presetsDir();
   if (!presets) fail('new', 'No presets directory in the toolchains.');
   const stem = path.basename(template.id).replace(/\.[^.]*$/, '');

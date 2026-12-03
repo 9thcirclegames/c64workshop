@@ -45,6 +45,71 @@ export function __createCanvas(doc: HTMLDocument, mainElement: HTMLElement, widt
   return canvas;
 }
 
+export function isPageOrEmulatorFocused(doc: Document = document): boolean {
+  const screen = doc.getElementById("emuscreen");
+  const active = doc.activeElement as HTMLIFrameElement | null;
+  if (screen && active && screen.contains(active) && active.tagName === "IFRAME") {
+    try {
+      if (active.contentDocument?.hasFocus?.()) return true;
+    } catch {
+      // ignore cross-context access errors
+    }
+  }
+  return typeof doc.hasFocus === "function" ? doc.hasFocus() : false;
+}
+
+export function installPageFocusHandlers(
+  getPlatform: () => Platform | null | undefined,
+  pauseFn: () => void,
+  resumeFn: () => void,
+  win: Window = window,
+  doc: Document = document
+): void {
+  let hidden = false;
+  let blurTimer: ReturnType<typeof setTimeout> | null = null;
+  const clearPendingBlur = () => {
+    if (blurTimer != null) {
+      clearTimeout(blurTimer);
+      blurTimer = null;
+    }
+  };
+  const onFocusIn = () => {
+    clearPendingBlur();
+    if (hidden) {
+      resumeFn();
+      hidden = false;
+    }
+  };
+  const onFocusOut = () => {
+    clearPendingBlur();
+    blurTimer = setTimeout(() => {
+      blurTimer = null;
+      const p = getPlatform();
+      if (!isPageOrEmulatorFocused(doc) && p && p.isRunning()) {
+        pauseFn();
+        hidden = true;
+      }
+    }, 0);
+  };
+  doc.addEventListener("visibilitychange", () => {
+    const p = getPlatform();
+    if (doc.visibilityState === "hidden" && p && p.isRunning()) {
+      clearPendingBlur();
+      pauseFn();
+      hidden = true;
+    } else if (doc.visibilityState === "visible" && hidden) {
+      resumeFn();
+      hidden = false;
+    }
+  });
+  win.addEventListener("focus", onFocusIn);
+  win.addEventListener("blur", onFocusOut);
+  getPlatform()?.onFocusChange?.((focused) => {
+    if (focused) onFocusIn();
+    else onFocusOut();
+  });
+}
+
 export enum KeyFlags {
   KeyDown = 1,
   Shift = 2,

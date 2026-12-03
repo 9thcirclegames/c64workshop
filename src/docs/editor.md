@@ -23,6 +23,20 @@ The sidebar lists one entry per file in the project:
   their hex offsets in the gutter, as in source files.
 - **Binary files** — binary files open in a read-only hex dump.
 
+## Code assistance
+
+In the source editor, completion suggests project symbols, bundled headers,
+and keywords for the active toolchain. Press `Ctrl+Space` to open the list.
+Hover over a symbol or 6502 instruction for available documentation; known C64
+hardware addresses also show a description. Function and macro calls show
+their signature while you type.
+
+Press `F12` or use Ctrl-click (Cmd-click on macOS) to open a definition. A
+toolchain header opens in the read-only header viewer. The assistance runs in
+the browser and uses source parsing and build metadata rather than an external
+LSP server. Symbol and signature recognition is best-effort, so unusual
+dialect constructs may not be recognized.
+
 ## Gutter
 
 For some platforms, the gutter shows additional information next to source lines:
@@ -46,9 +60,10 @@ For some platforms, the gutter shows additional information next to source lines
 | `mod+F` | Find |
 | `mod+G` | Find next match |
 | `mod+D` | Select the next occurrence of the selection |
+| `Ctrl+Space` | Open code completion |
+| `F12` | Go to definition |
 | `mod+Shift+Backspace` | Delete the current line |
 
 The editor also inherits the standard [CodeMirror 6](https://codemirror.net/) keymap,
 including cursor/word movement and selection with the arrow keys, and cut/
 copy/paste (`mod+X`, `mod+C`, `mod+V`).
-

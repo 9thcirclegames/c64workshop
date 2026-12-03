@@ -1,0 +1,13 @@
+* = $07ff
+    .word $0801
+* = $0801
+    .word BasicEnd
+    .word 10
+    .byt $9e, "2061", 0
+BasicEnd
+    .word 0
+Start
+    lda #$0e
+    sta $d020
+Loop
+    jmp Loop

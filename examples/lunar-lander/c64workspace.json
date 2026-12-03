@@ -1,0 +1,30 @@
+{
+  "name": "Lunar Lander (Oscar64)",
+  "category": "Examples: C++ & SDCC",
+  "language": "cpp",
+  "main": "lander.cpp",
+  "assembler": "oscar64",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "LUNAR LANDER",
+    "id": "64",
+    "prgName": "LANDER",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "lander",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

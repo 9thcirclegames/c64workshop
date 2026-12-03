@@ -35,28 +35,26 @@ describe('clangConfig', function () {
     assert.ok(c.includeDirs.includes(path.join('/h', 'share', 'cc65', 'include')));
   });
 
-  it('reads -D and -I from extra_preproc_args', function () {
-    const c = clangConfig('sdcc', 'msx-libcv', DIRS)!;
-    assert.ok(c.defines.includes('CV_MSX'));
-    assert.ok(c.defines.includes('__SDCC_z80'));
+  it('uses the SDCC 6502 target for C64 headers', function () {
+    const c = clangConfig('sdcc', 'c64', DIRS)!;
+    assert.ok(c.defines.includes('__SDCC_mos6502'));
+    assert.ok(!c.defines.includes('__SDCC_z80'));
     assert.ok(c.includeDirs.includes(path.join('/h', 'lib')));
-    const coleco = clangConfig('sdcc', 'coleco', DIRS)!;
-    assert.ok(coleco.includeDirs.includes('/h/include/coleco'));
+    assert.ok(c.includeDirs.includes(path.join('/h', 'share', 'sdcc', 'include')));
+    for (const platform of ['c64.wasm', 'c64.mame']) {
+      const variant = clangConfig('sdcc', platform, DIRS)!;
+      assert.ok(variant.defines.includes('__SDCC_mos6502'), platform);
+      assert.ok(variant.defines.includes('__C64__'), platform);
+    }
   });
 
   it('always searches the lib directory, as the worker stages it', function () {
-    const c = clangConfig('cc65', 'nes', DIRS)!;
+    const c = clangConfig('cc65', 'c64', DIRS)!;
     assert.ok(c.includeDirs.includes(path.join('/h', 'lib')));
   });
 
-  it('uses gbz80 defines on the Game Boy', function () {
-    const c = clangConfig('sdcc', 'gb', DIRS)!;
-    assert.ok(c.defines.includes('__SDCC_gbz80'));
-    assert.ok(!c.defines.includes('__SDCC_z80'));
-  });
-
   it('has nothing for other tools', function () {
-    assert.equal(clangConfig('dasm', 'vcs', DIRS), undefined);
+    assert.equal(clangConfig('dasm', 'c64', DIRS), undefined);
   });
 });
 
@@ -68,12 +66,8 @@ describe('extractHeaders', function () {
       assert.ok(files.some((f) => f.endsWith(path.join('share', 'cc65', 'include', 'c64.h'))));
       const c64 = fs.readFileSync(path.join(out, 'share', 'cc65', 'include', 'c64.h'), 'latin1');
       assert.ok(!/extern void \w+\[\]/.test(c64));
-      const lib = extractHeaders(WORKER, 'sdcc', 'msx-libcv', out);
-      assert.ok(lib.some((f) => f.endsWith(path.join('lib', 'cv.h'))));
-      const nes = extractHeaders(WORKER, 'cc65', 'nes', out);
-      assert.ok(nes.some((f) => f.endsWith(path.join('lib', 'neslib.h'))));
-      const gb = extractHeaders(WORKER, 'sdcc', 'gb', out);
-      assert.ok(gb.some((f) => f.endsWith(path.join('lib', 'gb', 'gb.h'))));
+      const sdcc = extractHeaders(WORKER, 'sdcc', 'c64', out);
+      assert.ok(sdcc.some((f) => f.endsWith(path.join('share', 'sdcc', 'include', 'stdlib.h'))));
     } finally {
       fs.rmSync(out, { recursive: true, force: true });
     }

@@ -1,0 +1,30 @@
+{
+  "name": "Full-Scrolling Game",
+  "category": "Examples: Games & Demos (C)",
+  "language": "c",
+  "main": "fullscrollgame.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "FULLSCROLL GAME",
+    "id": "64",
+    "prgName": "FULLSCROLLGAME",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "fullscrollgame",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

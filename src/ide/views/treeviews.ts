@@ -72,6 +72,7 @@ class TreeNode {
     this.getDiv();
     var text = "";
     var title = obj && typeof obj.$$title == 'string' ? obj.$$title : "";
+    var expandable = false;
     // is it a function? call it first, if we are expanded
     // TODO: only call functions w/ signature
     if (obj && obj.$$ && typeof obj.$$ == 'function' && this._content != null) {
@@ -96,6 +97,7 @@ class TreeNode {
       text = dumpRAM(obj, 0, obj.length);
     // recurse into object? (or function)
     } else if (typeof obj == 'object' || typeof obj == 'function') {
+      expandable = true;
       // only if expanded
       if (typeof obj.$$text === 'string') text = obj.$$text; // summary shown beside the name
       if (this._content != null) {
@@ -169,6 +171,7 @@ class TreeNode {
     if (this._inline.innerText != text) {
       this._inline.innerText = text;
     }
+    if (expandable) title += (title ? '\n' : '') + (this.expanded ? 'Click to collapse.' : 'Click to expand.');
     if (this._header.title != title) {
       this._header.title = title;
     }
@@ -329,4 +332,3 @@ export class FrameCallsView extends ProbeViewBaseBase implements ProjectView {
 
 
 ///
-

@@ -28,15 +28,12 @@ import { URUST_RS8_CHILDREN, URUST_RS8_MODULES } from "./urustmods";
 export { URUST_RS8_CHILDREN, URUST_RS8_MODULES };
 
 export type ToolKind =
-  | 'compiler'      // source -> object/output (cc65, sdcc, cmoc, oscar64, ...)
+  | 'compiler'      // source -> object/output (cc65, sdcc, oscar64, ...)
   | 'assembler'     // asm -> object (dasm, acme, ca65, ...)
-  | 'linker'        // object(s) -> binary (ld65, sdldz80, lwlink, ...)
-  | 'interpreter'   // e.g. BASIC
-  | 'hdl'           // hardware description (verilator, yosys, silice)
+  | 'linker'        // object(s) -> binary (ld65, sdld6808, ...)
   | 'remote'        // builds on a remote server (llvm-mos)
 
-export type ToolArch =
-  | '6502' | 'z80' | '6809' | 'arm32' | 'x86' | 'gbz80' | 'verilog' | 'zmachine';
+export type ToolArch = '6502';
 
 /**
  * Extra raw argv for one build phase. Source directives (`//#flag <phase> ...`)
@@ -53,7 +50,7 @@ export interface BuildArgs {
 export interface PlatformToolConfig {
   /** preload filesystem name for this platform (was TOOL_PRELOADFS compound keys) */
   preloadFS?: string;
-  /** WASI filesystem zip (in src/worker/fs/) for this platform, e.g. 'cc65-fs-nes.zip' */
+  /** WASI filesystem zip (in src/worker/fs/) for this platform, e.g. 'cc65-fs-c64.zip' */
   wasiFSZip?: string;
   /** skeleton filename override (defaults to tool id) */
   skeleton?: string;
@@ -216,15 +213,6 @@ export const SHARED_LINK_PATTERNS: RegExp[] = [
   /^\s*([;]|[/][/])#link\s+"(.+?)"/gm,
 ];
 
-// Verilog family: `include/.include, $include/$dofile/$write_image_in_table,
-// .arch json, $readmem[bh]
-export const VERILOG_INCLUDE_PATTERNS: (RegExp | ToolIncludePattern)[] = [
-  /^\s*(`include|[.]include)\s+"(.+?)"/gmi,
-  /^\s*\$(include|\$dofile|\$write_image_in_table)\('(.+?)'/gmi,
-  { re: /^\s*([.]arch)\s+(\w+)/gmi, suffix: '.json' },
-  /\$readmem[bh]\("(.+?)"/gmi,
-];
-
 // C system includes: #include <file.h> -- resolved from the toolchain
 // preload filesystem rather than the project. Deliberately NOT part of
 // SHARED_INCLUDE_PATTERNS, so build dependency scanning skips them.
@@ -241,30 +229,22 @@ export function getSystemIncludePatterns(tool?: string): ToolIncludePattern[] {
   return (meta && meta.includeDirs && meta.includeDirs.length) ? SYSTEM_INCLUDE_PATTERNS : [];
 }
 
-// xasm6809 (USE) and merlin32 (ASM): "  USE file.ext"
-export const USE_ASM_INCLUDE_PATTERNS: RegExp[] = [
-  /^\s+(USE|ASM)\s+(\S+[.]\S+)/gm,
-];
-
 // acme: !src "file"
 export const ACME_INCLUDE_PATTERNS: RegExp[] = [
   /^[!]src\s+"(.+?)"/gmi,
+];
+
+// 64tass: .include "file", .binclude "file", .binary "file" (single or double quotes)
+export const TASS64_INCLUDE_PATTERNS: RegExp[] = [
+  ...SHARED_INCLUDE_PATTERNS,
+  /^\s*\.(?:binclude|binary)\s+"(.+?)"/gmi,
+  /^\s*\.(?:include|binclude|binary)\s+'(.+?)'/gmi,
 ];
 
 // wiz: import "file"; (implicit .wiz extension) / embed "file";
 export const WIZ_INCLUDE_PATTERNS: (RegExp | ToolIncludePattern)[] = [
   { re: /^\s*import\s*"(.+?)";/gmi, suffix: '.wiz' },
   /^\s*embed\s*"(.+?)";/gmi,
-];
-
-// ecs: import "file"
-export const ECS_INCLUDE_PATTERNS: RegExp[] = [
-  /^\s*(import)\s*"(.+?)"/gmi,
-];
-
-// dialog: %% #include "file" (comment directive)
-export const DIALOG_INCLUDE_PATTERNS: RegExp[] = [
-  /^\s*%%\s*#include\s+"(.+?)"/gm,
 ];
 
 // urust: include_bytes!("file") and include_str!("file"); the path is relative
@@ -374,59 +354,28 @@ export function urustErrorDocURL(topic?: string | null): string | undefined {
 /**
  * Platform-specific documentation pages, keyed by tool id then platform id.
  * These override the tool's generic `helpURL` on that platform -- e.g. cc65
- * publishes an Atari-specific manual page at /doc/atari.html. Only tools with
+ * publishes a C64-specific manual page at /doc/c64.html. Only tools with
  * a platform-specific page need an entry here; everything else falls back to
  * ToolMeta.helpURL.
  */
 const TOOL_PLATFORM_HELPURL: { [tool: string]: { [platform: string]: string } } = {
   cc65: {
-    apple2: 'https://cc65.github.io/doc/apple2.html',
-    atari8: 'https://cc65.github.io/doc/atari.html',
     c64: 'https://cc65.github.io/doc/c64.html',
-    nes: 'https://cc65.github.io/doc/nes.html',
-    pce: 'https://cc65.github.io/doc/pce.html',
-    vic20: 'https://cc65.github.io/doc/vic20.html',
-    lynx: 'https://cc65.github.io/doc/lynx.html',
   },
 };
 
-/**
- * Which SDCC a program gets unless it says `//#tooldef c sdcc=3|4`. To make
- * 4.x the default, change this to 4: nothing else needs editing.
- *   3 = 3.6.5, Emscripten, preloadFS 'sdcc' (builds several times faster)
- *   4 = 4.x, WASI, sdcc-fs.zip (smaller code)
- */
-export const SDCC_DEFAULT_VERSION: 3 | 4 = 3;
+/** C64's mos6502 backend is available in SDCC 4.x only. */
+export const SDCC_DEFAULT_VERSION: 3 | 4 = 4;
 
 /**
- * 'default' lists both filesystems; the one for SDCC_DEFAULT_VERSION leads
- * (getSharedFileSystemName prefers preloadFS). Platforms whose prebuilt
- * libraries were compiled by SDCC 3.x (libcv, gb.lib, cpctelera) have only
- * preloadFS: 4.x's default calling convention, sdcccall(1), can't call them.
+ * SDCC 4.x's headers and per-target libraries are in its WASI filesystem.
  */
 const SDCC_FS: { [platform: string]: PlatformToolConfig } = {
-  'default': SDCC_DEFAULT_VERSION === 3
-    ? { preloadFS: 'sdcc', wasiFSZip: 'sdcc-fs.zip' }
-    : { wasiFSZip: 'sdcc-fs.zip' },
-  'coleco': { preloadFS: 'sdcc' },
-  'msx-libcv': { preloadFS: 'sdcc' },
-  'sms': { preloadFS: 'sdcc' },
-  'gb': { preloadFS: 'sdcc' },
-  'cpc': { preloadFS: 'sdcc' },
+  'default': { wasiFSZip: 'sdcc-fs.zip' },
 };
 
 const CC65_WASIFS: { [platform: string]: PlatformToolConfig } = {
-  'apple2': { wasiFSZip: 'cc65-fs-apple2.zip' },
   'c64': { wasiFSZip: 'cc65-fs-c64.zip' },
-  'vic20': { wasiFSZip: 'cc65-fs-vic20.zip' },
-  'nes': { wasiFSZip: 'cc65-fs-nes.zip' },
-  'atari8': { wasiFSZip: 'cc65-fs-atari8.zip' },
-  'vector': { wasiFSZip: 'cc65-fs-none.zip' },
-  'atari7800': { wasiFSZip: 'cc65-fs-none.zip' },
-  'devel': { wasiFSZip: 'cc65-fs-none.zip' },
-  'vcs': { wasiFSZip: 'cc65-fs-atari2600.zip' },
-  'pce': { wasiFSZip: 'cc65-fs-pce.zip' },
-  'exidy': { wasiFSZip: 'cc65-fs-none.zip' },
 };
 
 //// tool registry
@@ -468,25 +417,15 @@ export const TOOL_META: { [id: string]: ToolMeta } = {
     linkPatterns: SHARED_LINK_PATTERNS,
   },
 
-  nesasm: {
-    id: 'nesasm', name: 'NESASM', kind: 'assembler', arch: '6502',
-    extensions: ['.nesasm'],
+  '64tass': {
+    id: '64tass', name: '64tass', kind: 'assembler', arch: '6502',
+    extensions: ['.tass', '.64tass'],
     editorStyle: '6502',
-    helpURL: 'https://github.com/camsaul/nesasm',
-    wasmModule: 'nesasm',
-    version: '3.1',
-    includePatterns: SHARED_INCLUDE_PATTERNS,
-    linkPatterns: SHARED_LINK_PATTERNS,
-  },
-
-  merlin32: {
-    id: 'merlin32', name: 'Merlin 32', kind: 'assembler', arch: '6502',
-    extensions: ['.lnk'],
-    editorStyle: '6502',
-    helpURL: 'https://github.com/apple2accumulator/merlin32',
-    wasmModule: 'merlin32',
-    version: '1.1.1',
-    includePatterns: [...SHARED_INCLUDE_PATTERNS, ...USE_ASM_INCLUDE_PATTERNS],
+    helpURL: 'https://tass64.sourceforge.net/',
+    wasmModule: '64tass',
+    version: '1.54.1900',
+    defineFlag: '-D', defineInline: false,
+    includePatterns: TASS64_INCLUDE_PATTERNS,
     linkPatterns: SHARED_LINK_PATTERNS,
   },
 
@@ -528,52 +467,20 @@ export const TOOL_META: { [id: string]: ToolMeta } = {
     linkSymbolFlag: '-D', linkSymbolInline: false,
   },
 
-  // ---- SDCC toolchain (z80) ----
+  // ---- SDCC toolchain (mos6502) ----
 
   sdcc: {
-    id: 'sdcc', name: 'SDCC', kind: 'compiler', arch: 'z80',
+    id: 'sdcc', name: 'SDCC', kind: 'compiler', arch: '6502',
     extensions: ['.c', '.h', '.sdcc'],
     includeDirs: ['/share/sdcc/include', '/include'],
     editorStyle: 'text/x-csrc',
     helpURL: 'http://sdcc.sourceforge.net/doc/sdccman.pdf',
     wasmModule: 'sdcc4',
-    version: SDCC_DEFAULT_VERSION === 3 ? '3.6.5' : '4.6.0',
-    versionAlt: SDCC_DEFAULT_VERSION === 3 ? '4.6.0' : '3.6.5',
+    version: '4.6.0',
     defineFlag: '-D', defineInline: true,
     platforms: SDCC_FS,
     includePatterns: SHARED_INCLUDE_PATTERNS,
     linkPatterns: SHARED_LINK_PATTERNS,
-  },
-
-  sdasz80: {
-    id: 'sdasz80', name: 'sdasz80', kind: 'assembler', arch: 'z80',
-    extensions: ['.s'],
-    includeDirs: ['/share/sdcc/include', '/include'],
-    editorStyle: 'z80',
-    wasmModule: 'sdasz80-4',
-    version: '05.50.4+',
-    platforms: SDCC_FS,
-    includePatterns: SHARED_INCLUDE_PATTERNS,
-    linkPatterns: SHARED_LINK_PATTERNS,
-  },
-
-  sdasgb: {
-    id: 'sdasgb', name: 'sdasgb', kind: 'assembler', arch: 'gbz80',
-    extensions: ['.sgb'],
-    includeDirs: ['/include'],
-    editorStyle: 'z80',
-    wasmModule: 'sdasgb',
-    platforms: { default: { preloadFS: 'sdcc' } },
-    includePatterns: SHARED_INCLUDE_PATTERNS,
-    linkPatterns: SHARED_LINK_PATTERNS,
-  },
-
-  sdldz80: {
-    id: 'sdldz80', name: 'sdldz80', kind: 'linker', arch: 'z80',
-    extensions: [],
-    wasmModule: 'sdld4',
-    version: '05.50.4-',
-    linkSymbolFlag: '-g', linkSymbolInline: false,
   },
 
   // SDCC 4.x mos6502 backend (compile with `-sdcc.c`); sdld6808 is the
@@ -594,153 +501,7 @@ export const TOOL_META: { [id: string]: ToolMeta } = {
     linkSymbolFlag: '-g', linkSymbolInline: false,
   },
 
-  sccz80: {
-    id: 'sccz80', name: 'sccz80', kind: 'compiler', arch: 'z80',
-    extensions: ['.scc'],
-    platforms: { default: { preloadFS: 'sccz80' } },
-    noWorkerBuild: true,
-  },
-
-  naken: {
-    id: 'naken', name: 'Naken', kind: 'assembler',
-    extensions: ['.ns'],
-    helpURL: 'https://github.com/mikeakohn/naken_asm',
-    noWorkerBuild: true,
-  },
-
-  // ---- z80 assemblers ----
-
-  zmac: {
-    id: 'zmac', name: 'zmac', kind: 'assembler', arch: 'z80',
-    extensions: ['.z'],
-    editorStyle: 'z80',
-    helpURL: 'https://raw.githubusercontent.com/8bitworkshop/zmac/master/doc.txt',
-    wasmModule: 'zmac',
-    version: '28jul2018',
-    includePatterns: SHARED_INCLUDE_PATTERNS,
-    linkPatterns: SHARED_LINK_PATTERNS,
-  },
-
-  jsasm: {
-    id: 'jsasm', name: 'JSASM', kind: 'assembler',
-    extensions: ['.asm'],
-    editorStyle: 'z80',
-    // pure JS assembler, no wasm module. Only used on the verilog platform,
-    // where .asm files pull in .v modules and name a CPU with '.arch'.
-    includePatterns: VERILOG_INCLUDE_PATTERNS,
-    linkPatterns: [],
-  },
-
-  // ---- 6809 toolchain ----
-
-  xasm6809: {
-    id: 'xasm6809', name: 'XASM6809', kind: 'assembler', arch: '6809',
-    extensions: ['.xasm'],
-    editorStyle: '6809',
-    wasmModule: 'xasm6809',
-    includePatterns: [...SHARED_INCLUDE_PATTERNS, ...USE_ASM_INCLUDE_PATTERNS],
-    linkPatterns: SHARED_LINK_PATTERNS,
-  },
-
-  cmoc: {
-    id: 'cmoc', name: 'CMOC', kind: 'compiler', arch: '6809',
-    extensions: ['.c', '.h'],
-    // NOTE: no bundled filesystem -- the compiler passes -I/share/include but
-    // never mounts one, so system headers can't be linked in the UI
-    editorStyle: 'text/x-csrc',
-    helpURL: 'https://github.com/stahta01/cmoc/',
-    wasmModule: 'cmoc',
-    version: '0.1.67',
-    defineFlag: '-D', defineInline: false,
-    includePatterns: SHARED_INCLUDE_PATTERNS,
-    linkPatterns: SHARED_LINK_PATTERNS,
-  },
-
-  lwasm: {
-    id: 'lwasm', name: 'LWASM', kind: 'assembler', arch: '6809',
-    extensions: ['.lwasm'],
-    editorStyle: '6809',
-    wasmModule: 'lwasm',
-    version: '4.17',
-    includePatterns: SHARED_INCLUDE_PATTERNS,
-    linkPatterns: SHARED_LINK_PATTERNS,
-  },
-
-  lwlink: {
-    id: 'lwlink', name: 'LWLINK', kind: 'linker', arch: '6809',
-    extensions: [],
-    wasmModule: 'lwlink',
-    version: '4.17',
-  },
-
-  // ---- ARM ----
-
-  vasmarm: {
-    id: 'vasmarm', name: 'vasm (ARM)', kind: 'assembler', arch: 'arm32',
-    extensions: ['.vasm'],
-    editorStyle: 'vasm',
-    wasmModule: 'vasmarm_std',
-    version: '1.8k',
-    defineFlag: '-D', defineInline: false,
-    includePatterns: SHARED_INCLUDE_PATTERNS,
-    linkPatterns: SHARED_LINK_PATTERNS,
-  },
-
-  armips: {
-    id: 'armips', name: 'armips', kind: 'assembler', arch: 'arm32',
-    extensions: ['.armips'],
-    editorStyle: 'vasm',
-    wasmModule: 'armips',
-    version: '0.11.0',
-    includePatterns: SHARED_INCLUDE_PATTERNS,
-    linkPatterns: SHARED_LINK_PATTERNS,
-  },
-
-  armtcc: {
-    id: 'armtcc', name: 'TCC (ARM)', kind: 'compiler', arch: 'arm32',
-    extensions: ['.c', '.s'],
-    includeDirs: ['/include'],
-    wasiFSZip: 'arm32-fs.zip',
-    editorStyle: 'text/x-csrc',
-    wasmModule: 'arm-tcc',
-    defineFlag: '-D', defineInline: false,
-    includePatterns: SHARED_INCLUDE_PATTERNS,
-    linkPatterns: SHARED_LINK_PATTERNS,
-  },
-
-  armtcclink: {
-    id: 'armtcclink', name: 'TCC (ARM) link', kind: 'linker', arch: 'arm32',
-    extensions: [],
-    wasmModule: 'arm-tcc',
-  },
-
-  // ---- x86 ----
-
-  smlrc: {
-    id: 'smlrc', name: 'SmallerC', kind: 'compiler', arch: 'x86',
-    extensions: ['.c'],
-    helpURL: 'https://github.com/alexfru/SmallerC/blob/master/v0100/doc/smlrc.md',
-    // NOTE: no bundled filesystem and no -I arg -- no headers to link in the UI
-    editorStyle: 'text/x-csrc',
-    wasmModule: 'smlrc',
-    defineFlag: '-D', defineInline: false,
-    includePatterns: SHARED_INCLUDE_PATTERNS,
-    linkPatterns: SHARED_LINK_PATTERNS,
-  },
-
-  yasm: {
-    id: 'yasm', name: 'YASM', kind: 'assembler', arch: 'x86',
-    extensions: ['.asm'],
-    editorStyle: 'gas',
-    helpURL: 'https://www.tortall.net/projects/yasm/manual/html/manual.html',
-    wasmModule: 'yasm',
-    version: '1.3.0',
-    defineFlag: '-D', defineInline: false,
-    includePatterns: SHARED_INCLUDE_PATTERNS,
-    linkPatterns: SHARED_LINK_PATTERNS,
-  },
-
-  // ---- 6502 C compilers / BASIC dialects ----
+  // ---- 6502 compilers ----
 
   oscar64: {
     id: 'oscar64', name: 'Oscar64', kind: 'compiler', arch: '6502',
@@ -758,81 +519,7 @@ export const TOOL_META: { [id: string]: ToolMeta } = {
     platforms: {
       // oscar64 defaults to the C64 target machine
       c64: {},
-      atari8: { buildArgs: { compiler: ['-tm=atari'] } },
-      nes: { buildArgs: { compiler: ['-tm=nes'] } },
     },
-  },
-
-  bataribasic: {
-    id: 'bataribasic', name: 'batari Basic', kind: 'compiler', arch: '6502',
-    extensions: ['.bb', '.bas'],
-    includeDirs: ['/includes'],
-    editorStyle: 'bataribasic',
-    helpURL: 'help/bataribasic/manual.html',
-    wasiFSZip: 'bb-fs.zip',
-    platforms: { default: {} },
-    includePatterns: SHARED_INCLUDE_PATTERNS,
-    linkPatterns: SHARED_LINK_PATTERNS,
-  },
-
-  fastbasic: {
-    id: 'fastbasic', name: 'FastBasic', kind: 'compiler', arch: '6502',
-    extensions: ['.bas', '.fb', '.fbi'],
-    editorStyle: 'fastbasic',
-    helpURL: 'https://github.com/dmsc/fastbasic/blob/v4.4/manual.md',
-    wasmModule: 'fastbasic-int',
-    version: '4.4',
-    platforms: { default: { wasiFSZip: 'cc65-fs-atari8.zip' } },
-    includePatterns: SHARED_INCLUDE_PATTERNS,
-    linkPatterns: SHARED_LINK_PATTERNS,
-  },
-
-  cvbasic: {
-    id: 'cvbasic', name: 'CVBasic', kind: 'compiler',
-    extensions: ['.bas'],
-    editorStyle: 'basic',
-    helpURL: 'https://github.com/nanochess/CVBasic/blob/master/manual.txt',
-    wasmModule: 'cvbasic',
-    version: '0.9.2',
-    defineFlag: '-D',
-    defineInline: true,
-    wasiFSZip: 'cvbasic-fs.zip',
-    includePatterns: SHARED_INCLUDE_PATTERNS,
-    linkPatterns: SHARED_LINK_PATTERNS,
-  },
-
-  cc2600: {
-    id: 'cc2600', name: 'CC2600', kind: 'compiler', arch: '6502',
-    extensions: ['.cc2600'],
-    editorStyle: 'text/x-csrc',
-    helpURL: 'https://github.com/steux/cc2600',
-    wasmModule: 'cc2600',
-    version: '0.4.5',
-    wasiFSZip: 'cc2600-fs.zip',
-    includeDirs: ['/headers'],
-    includePatterns: SHARED_INCLUDE_PATTERNS,
-    linkPatterns: SHARED_LINK_PATTERNS,
-  },
-
-  cc7800: {
-    id: 'cc7800', name: 'CC7800', kind: 'compiler', arch: '6502',
-    extensions: ['.cc7800', '.c78'],
-    editorStyle: 'text/x-csrc',
-    helpURL: 'https://github.com/steux/cc7800',
-    wasmModule: 'cc7800',
-    version: '0.2.28',
-    wasiFSZip: 'cc7800-fs.zip',
-    includeDirs: ['/headers'],
-    includePatterns: SHARED_INCLUDE_PATTERNS,
-    linkPatterns: SHARED_LINK_PATTERNS,
-  },
-
-  // ---- other languages ----
-
-  basic: {
-    id: 'basic', name: 'BASIC', kind: 'interpreter',
-    extensions: ['.bas'],
-    editorStyle: 'basic',
   },
 
   wiz: {
@@ -847,43 +534,7 @@ export const TOOL_META: { [id: string]: ToolMeta } = {
     includePatterns: WIZ_INCLUDE_PATTERNS,
   },
 
-  ecs: {
-    id: 'ecs', name: 'ECS', kind: 'assembler', arch: '6502',
-    extensions: ['.ecs'],
-    editorStyle: 'ecs',
-    platforms: {
-      vcs: { wasiFSZip: 'cc65-fs-atari2600.zip' },
-      nes: { wasiFSZip: 'cc65-fs-nes.zip' },
-      c64: { wasiFSZip: 'cc65-fs-c64.zip' },
-    },
-    includePatterns: [...SHARED_INCLUDE_PATTERNS, ...ECS_INCLUDE_PATTERNS],
-  },
-
-  inform6: {
-    id: 'inform6', name: 'Inform 6', kind: 'compiler', arch: 'zmachine',
-    extensions: ['.inf'],
-    editorStyle: 'inform6',
-    wasmModule: 'inform',
-    version: '6.34',
-    platforms: { default: { preloadFS: 'inform' } },
-  },
-
-  dialog: {
-    id: 'dialog', name: 'Dialog', kind: 'compiler', arch: 'zmachine',
-    extensions: ['.dg'],
-    editorStyle: 'dialog',
-    helpURL: 'https://linusakesson.net/dialog/docs/',
-    wasmModule: 'dialogc',
-    // self-reported build tag, not a numeric release
-    version: '1c/03-dev',
-    wasiFSZip: 'dialog-fs.zip',
-    includeDirs: ['/'],
-    includePatterns: DIALOG_INCLUDE_PATTERNS,
-  },
-
-  // Rust subset for 8-bit CPUs (github.com/sehugg/urust); one WASI binary
-  // builds for devel-6502, nes, c64, atari8, vcs, apple2, vic20 and
-  // zx-spectrum (see URUST_PLATFORM_NAMES below)
+  // Rust subset for the C64 (github.com/sehugg/urust)
   urust: {
     id: 'urust', name: 'urust', kind: 'compiler', arch: '6502',
     extensions: ['.rs'],
@@ -896,42 +547,6 @@ export const TOOL_META: { [id: string]: ToolMeta } = {
     wasiFSZip: 'urust-fs.zip',
     includeDirs: ['/rs8'],
     includePatterns: URUST_INCLUDE_PATTERNS,
-    platforms: {
-      zx: { buildArgs: { compiler: ['--format', 'z80'] } },
-    },
-  },
-
-  // ---- verilog / HDL ----
-
-  verilator: {
-    id: 'verilator', name: 'Verilator', kind: 'hdl', arch: 'verilog',
-    extensions: ['.v'],
-    editorStyle: 'verilog',
-    helpURL: 'https://verilator.org/guide/4.205/',
-    wasmModule: 'verilator_bin',
-    version: '4.205',
-    includePatterns: VERILOG_INCLUDE_PATTERNS,
-    linkPatterns: [],
-  },
-
-  yosys: {
-    id: 'yosys', name: 'Yosys', kind: 'hdl', arch: 'verilog',
-    extensions: [],
-    wasmModule: 'yosys',
-    includePatterns: VERILOG_INCLUDE_PATTERNS,
-    linkPatterns: [],
-  },
-
-  silice: {
-    id: 'silice', name: 'Silice', kind: 'hdl', arch: 'verilog',
-    extensions: ['.ice'],
-    editorStyle: 'verilog',
-    helpURL: 'https://github.com/sylefeb/Silice',
-    wasmModule: 'silice',
-    version: '0.1',
-    platforms: { default: { preloadFS: 'Silice' } },
-    includePatterns: VERILOG_INCLUDE_PATTERNS,
-    linkPatterns: [],
   },
 
   // ---- remote / server ----
@@ -946,7 +561,7 @@ export const TOOL_META: { [id: string]: ToolMeta } = {
     linkPatterns: SHARED_LINK_PATTERNS,
     server: {
       version: 'latest',
-      platforms: ['atari8', 'c64', 'nes', 'pce', 'vcs'],
+      platforms: ['c64'],
       binpath: 'llvm-mos/bin',
       command: 'mos-clang',
       args: ['-Os', '-g', '-D', '__8BITWORKSHOP__', '-o', '$OUTFILE', '$INFILES'],
@@ -1069,20 +684,12 @@ export function getSkeletonName(tool: string): string {
 
 /**
  * urust's `--platform` names that differ from the 8bitworkshop platform root
- * (the id without a `.emulator` suffix or a `-specialization`). A root not in
- * this map or in URUST_PASSTHROUGH_ROOTS has no urust target, even though .rs
- * selects urust on every 6502/Z80 platform (see toolselect.ts).
+ * (the id without a `.emulator` suffix or a `-specialization`).
  */
-export const URUST_PLATFORM_NAMES: { [root: string]: string } = {
-  'devel': 'devel-6502',
-  'zx': 'zx-spectrum',
-  'coleco': 'colecovision'
-};
+export const URUST_PLATFORM_NAMES: { [root: string]: string } = {};
 
 /** Platform roots urust targets under their own name. */
-const URUST_PASSTHROUGH_ROOTS = new Set([
-  'nes', 'c64', 'atari8', 'vcs', 'apple2', 'vic20', 'atari7800', 'msx', 'gb',
-]);
+const URUST_PASSTHROUGH_ROOTS = new Set(['c64']);
 
 /** urust's `--platform` name for an 8bitworkshop platform id, if it has one. */
 export function urustPlatformName(platform: string): string | undefined {
@@ -1102,15 +709,14 @@ export function getToolVersionLabel(meta?: ToolMeta): string {
 
 /**
  * Include patterns to use when scanning a source file for dependencies.
- * Falls back to the platform (verilog vs. everything else) when the tool is
- * unknown or declares no patterns of its own, which is how dependency parsing
+ * Falls back to shared patterns when the tool is unknown or declares no
+ * patterns of its own, which is how dependency parsing
  * worked before this registry. A tool that really has no include directives
  * says so with an explicit empty list.
  */
 export function getIncludePatterns(tool: string, platform?: string): (RegExp | ToolIncludePattern)[] {
   let meta = tool && getToolMeta(tool);
   if (meta && meta.includePatterns) return meta.includePatterns;
-  if (platform && platform.startsWith('verilog')) return VERILOG_INCLUDE_PATTERNS;
   return SHARED_INCLUDE_PATTERNS;
 }
 
@@ -1163,7 +769,6 @@ export function extraArgsFor(tool: string, buildArgs?: BuildArgs): string[] {
 export function getLinkPatterns(tool: string, platform?: string): (RegExp | ToolIncludePattern)[] {
   let meta = tool && getToolMeta(tool);
   if (meta && meta.linkPatterns) return meta.linkPatterns;
-  if (platform && platform.startsWith('verilog')) return [];
   return SHARED_LINK_PATTERNS;
 }
 

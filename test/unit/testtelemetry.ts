@@ -113,11 +113,11 @@ describe("Build tool crashes", function () {
   }
 
   it("flags an exception in a tool as internal", async function () {
-    const result = await compileSourceFile("test_crash", "nes", source("crash.c", "int main;\n"));
+    const result = await compileSourceFile("test_crash", "c64", source("crash.c", "int main;\n"));
     assert.ok(!result.success);
     assert.ok(result.internal, "expected internal");
     assert.strictEqual(result.internal.tool, "test_crash");
-    assert.strictEqual(result.internal.platform, "nes");
+    assert.strictEqual(result.internal.platform, "c64");
     assert.match(result.internal.msg, /cannot read properties/);
     assert.match(result.internal.stack, /TypeError/);
     // the user still sees it as a build error
@@ -125,7 +125,7 @@ describe("Build tool crashes", function () {
   });
 
   it("doesn't flag a bad build directive", async function () {
-    const result = await compileSourceFile("test_usererror", "nes", source("bad.c", '//#symbol ld BAD="str"\n'));
+    const result = await compileSourceFile("test_usererror", "c64", source("bad.c", '//#symbol ld BAD="str"\n'));
     assert.ok(!result.success);
     assert.match(result.errors[0].msg, /build directive error/);
     assert.strictEqual(result.internal, undefined);

@@ -7,7 +7,7 @@
 import { searchService } from "./service";
 import { SearchHit } from "./types";
 import { hex } from "../../common/util";
-import { projectWindows, openHeaderFile, current_project, platform } from "../ui";
+import { projectWindows, openHeaderFile, openHelpInRightPane, current_project, platform } from "../ui";
 import { SourceEditor, HeaderView, DisassemblerView } from "../views/editors";
 import { MemoryView } from "../views/debugviews";
 import { resolveDebuggerTarget, makeDebuggerHit, shouldOfferDebuggerHit } from "./debuggerhit";
@@ -80,11 +80,11 @@ export function openSearchHit(hit: SearchHit) {
       if (wnd instanceof MemoryView) wnd.goToAddress(addr);
     }
   } else if (rec.source === 'docs') {
-    // In-IDE help pages route through ProjectWindows; anything else is an
-    // external URL opened in a new tab.
+    // In-IDE help pages open in the right-hand Wiki pane so the editor stays visible;
+    // anything else is an external URL opened in a new tab.
     const url = rec.url || '';
-    if (url.startsWith('#help/')) {
-      projectWindows.createOrShow(url);
+    if (url.startsWith('#help')) {
+      openHelpInRightPane(url);
     } else if (url) {
       window.open(url, '_blank');
     }

@@ -7,22 +7,14 @@ const WS = path.resolve('/work/game');
 const at = (...p: string[]) => path.join(WS, ...p);
 
 describe('asmLanguageFor', function () {
-  it('picks the grammar for shared extensions from the platform', function () {
-    assert.equal(asmLanguageFor('main.s', 'nes'), '8bws-6502');
-    assert.equal(asmLanguageFor('main.s', 'coleco'), '8bws-z80');
-    assert.equal(asmLanguageFor('main.s', 'gb'), '8bws-z80');
-    assert.equal(asmLanguageFor('main.asm', 'zx'), '8bws-z80');
-    assert.equal(asmLanguageFor('game.a', 'vcs'), '8bws-6502');
-    assert.equal(asmLanguageFor('vcs.inc', 'vcs'), '8bws-6502');
-    assert.equal(asmLanguageFor('MAIN.S', 'apple2'), '8bws-6502');
+  it('picks the 6502 grammar for shared C64 assembler extensions', function () {
+    for (const file of ['main.s', 'main.asm', 'game.a', 'game.inc', 'MAIN.S'])
+      assert.equal(asmLanguageFor(file, 'c64'), '8bws-6502', file);
   });
 
-  it('leaves other files and CPUs alone', function () {
-    assert.equal(asmLanguageFor('main.c', 'nes'), undefined);
-    assert.equal(asmLanguageFor('notes.txt', 'nes'), undefined);
-    assert.equal(asmLanguageFor('main.asm', 'x86'), undefined);
-    assert.equal(asmLanguageFor('main.s', 'arm32'), undefined);
-    assert.equal(asmLanguageFor('lib.inc', 'williams'), undefined);  // cmoc: C header
+  it('leaves non-assembler files alone', function () {
+    assert.equal(asmLanguageFor('main.c', 'c64'), undefined);
+    assert.equal(asmLanguageFor('notes.txt', 'c64'), undefined);
   });
 });
 
@@ -235,22 +227,17 @@ describe('BuildScheduler', function () {
 });
 
 describe('languageFor', function () {
-  it('assigns Verilog to .v files on the verilog platform only', function () {
-    assert.equal(languageFor('top.v', 'verilog'), '8bws-verilog');
-    assert.equal(languageFor('TOP.V', 'verilog'), '8bws-verilog');
-    assert.equal(languageFor('top.v', 'nes'), undefined);
-    assert.equal(languageFor('main.s', 'nes'), '8bws-6502');
+  it('assigns C64 assembly without claiming Verilog files', function () {
+    assert.equal(languageFor('top.v', 'c64'), undefined);
+    assert.equal(languageFor('main.s', 'c64'), '8bws-6502');
   });
 
   it('offers the Rust fallback only on urust platforms', function () {
-    for (var platform of ['nes', 'vcs', 'c64', 'atari8-800', 'apple2', 'vic20', 'zx', 'devel-6502',
-      'coleco', 'msx', 'gb', 'atari7800'])
+    for (var platform of ['c64', 'c64.wasm', 'c64.mame'])
       assert.equal(rustLanguageFor('main.rs', platform), '8bws-rust', platform);
-    assert.equal(languageFor('game.rs', 'nes'), '8bws-rust');
+    assert.equal(languageFor('game.rs', 'c64'), '8bws-rust');
     assert.equal(languageFor('GAME.RS', 'c64'), '8bws-rust');
-    // .rs selects urust on every Z80 platform, but cpc is not a urust target
-    assert.equal(rustLanguageFor('main.rs', 'cpc'), undefined);
-    assert.equal(rustLanguageFor('main.rs', 'verilog'), undefined);
-    assert.equal(rustLanguageFor('main.c', 'nes'), undefined);
+    assert.equal(rustLanguageFor('main.rs', 'unknown'), undefined);
+    assert.equal(rustLanguageFor('main.c', 'c64'), undefined);
   });
 });

@@ -23,13 +23,17 @@ function stateOf(t: EmuTarget): number {
 }
 
 const TARGETS = [
-  { platform: 'mw8080bw', rom: 'test/roms/mw8080bw/game2.c.rom' },    // Z80: steps are instructions
-  { platform: 'apple2', rom: 'test/roms/apple2/cosmic.c.rom' },       // 6502: steps are clocks
+  { platform: 'c64', rom: 'test/roms/c64/climber.c.rom' }, // 6502: steps are clocks
 ];
 
 for (const { platform, rom } of TARGETS) {
   describe(`EmuCore on ${platform}`, function () {
     this.timeout(60000);
+
+    it('identifies the CPU architecture for stack walking', async function () {
+      const t = await open(platform, rom);
+      assert.strictEqual(t.arch, '6502');
+    });
 
     it('finishes the frame it stepped into, the same as running straight through', async function () {
       const straight = await open(platform, rom);
@@ -75,7 +79,7 @@ describe('EmuCore with a probe', function () {
   }
 
   async function probed() {
-    const t = await open('mw8080bw', 'test/roms/mw8080bw/game2.c.rom');
+    const t = await open('c64', 'test/roms/c64/climber.c.rom');
     for (let i = 0; i < 3; i++) t.advanceFrame();
     t.stepInsn(50);
     const rec = new ProbeRecorder(t.machine as any, 0x10000);
@@ -105,7 +109,7 @@ describe('EmuCore key input', function () {
   this.timeout(60000);
 
   it('replays keys, including one pressed while stopped mid-frame', async function () {
-    const t = await open('apple2', 'test/roms/apple2/cosmic.c.rom');
+    const t = await open('c64', 'test/roms/c64/climber.c.rom');
     const keys: number[] = [];
     const deliver = (t as any).deliverKey.bind(t);
     (t as any).deliverKey = (key, code, flags) => { keys.push(flags); deliver(key, code, flags); };
@@ -131,15 +135,15 @@ describe('EmuCore key input', function () {
   });
 
   it('diverges without the key, so the key test means something', async function () {
-    const withKey = await open('apple2', 'test/roms/apple2/cosmic.c.rom');
-    const without = await open('apple2', 'test/roms/apple2/cosmic.c.rom');
+    const withKey = await open('c64', 'test/roms/c64/climber.c.rom');
+    const without = await open('c64', 'test/roms/c64/climber.c.rom');
     withKey.setKeyInput(39, 39, KeyFlags.KeyDown);
     for (let i = 0; i < 5; i++) { withKey.advanceFrame(); without.advanceFrame(); }
     assert.notStrictEqual(stateOf(withKey), stateOf(without));
   });
 
   it('drops the recorded future when a key is pressed in the past', async function () {
-    const t = await open('apple2', 'test/roms/apple2/cosmic.c.rom');
+    const t = await open('c64', 'test/roms/c64/climber.c.rom');
     for (let i = 0; i < 10; i++) t.advanceFrame();
     t.seek(timestamp(4, 0));
     t.setKeyInput(39, 39, KeyFlags.KeyDown);

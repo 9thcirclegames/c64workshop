@@ -31,6 +31,7 @@ import { registerTools } from './lmtools';
 import { RUST_ANALYZER_SETTINGS, hasRustAnalyzerSettings, isUrustProject, sameSetting, withRustAnalyzerSettings } from './rustanalyzer';
 import { AssetManifest, packsForPlatform } from '../../src/tools/assetpacks';
 import { ErrorTelemetry } from './telemetry';
+import { C64WorkspaceConfig, parseWorkspaceConfig } from '../../src/common/pipeline/workspaceconfig';
 
 let context: vscode.ExtensionContext;
 let output: vscode.OutputChannel;
@@ -73,6 +74,7 @@ interface Target {
   main: vscode.Uri;
   tool?: string;
   project?: Project;
+  workspaceRoot?: vscode.Uri;
 }
 
 /** What the emulator runs, so a rebuild of the same thing reloads it. */
@@ -375,7 +377,41 @@ function activeUri(): vscode.Uri | undefined {
 function presetTarget(uri: vscode.Uri): Target | undefined {
   var p = templates.fromUri(uri);
   if (!p) return undefined;
-  return { platform: p.platform.id, main: uri };
+  return { platform: p.platform.id, main: uri, tool: p.template?.tool, workspaceRoot: vscode.Uri.joinPath(uri, '..') };
+}
+
+/** Find the nearest workspace manifest, without searching outside the VS Code folder. */
+function workspaceFor(uri: vscode.Uri): { root: vscode.Uri, config?: C64WorkspaceConfig } | undefined {
+  if (uri.scheme !== 'file') return undefined;
+  const folder = vscode.workspace.getWorkspaceFolder(uri);
+  const boundary = folder ? path.resolve(folder.uri.fsPath) : path.dirname(uri.fsPath);
+  let dir = path.dirname(uri.fsPath);
+  while (dir === boundary || isInside(boundary, dir)) {
+    const configUri = vscode.Uri.file(path.join(dir, 'c64workspace.json'));
+    const doc = vscode.workspace.textDocuments.find(d => d.uri.toString() === configUri.toString());
+    if (doc || fs.existsSync(configUri.fsPath)) {
+      try {
+        const text = doc ? doc.getText() : fs.readFileSync(configUri.fsPath, 'utf8');
+        return { root: vscode.Uri.file(dir), config: parseWorkspaceConfig(text) };
+      } catch {
+        // The build reports the invalid manifest as a diagnostic.
+        return { root: vscode.Uri.file(dir) };
+      }
+    }
+    if (dir === boundary) break;
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return undefined;
+}
+
+function workspaceMain(ws: { root: vscode.Uri, config?: C64WorkspaceConfig }): vscode.Uri | undefined {
+  const main = ws.config?.main;
+  if (!main || path.isAbsolute(main)) return undefined;
+  const root = path.resolve(ws.root.fsPath);
+  const file = path.resolve(root, main);
+  return file.startsWith(root + path.sep) ? vscode.Uri.file(file) : undefined;
 }
 
 /** What Build and Run use for the active editor, if anything. */
@@ -384,6 +420,10 @@ function currentTarget(): Target | undefined {
   if (uri && uri.scheme === PRESET_SCHEME) return presetTarget(uri);
   var project = scope.projectFor(uri);
   if (!project) {
+    if (uri) {
+      const ws = workspaceFor(uri);
+      if (ws) return { platform: 'c64', main: workspaceMain(ws) || uri, workspaceRoot: ws.root };
+    }
     // with no editor, the project that ran last
     if (!uri && running?.project) project = running.project;
     else return undefined;
@@ -394,8 +434,10 @@ function currentTarget(): Target | undefined {
 function targetIn(project: Project, uri: vscode.Uri | undefined): Target | undefined {
   var file = scope.runTarget(project, uri);
   if (!file) return undefined;
+  const ws = project.platform.split('.')[0] === 'c64' ? workspaceFor(vscode.Uri.file(file)) : undefined;
+  if (ws && !scope.getTargetChoice(project)) file = workspaceMain(ws)?.fsPath || file;
   var tool = file === project.mainFile ? project.tool : undefined;
-  return { platform: project.platform, main: vscode.Uri.file(file), tool, project };
+  return { platform: project.platform, main: vscode.Uri.file(file), tool, project, workspaceRoot: ws?.root };
 }
 
 function describeTarget(t: Target): string {
@@ -646,6 +688,11 @@ async function runThisFile(uri?: vscode.Uri) {
     if (pt) await buildAndMaybeRun(pt, true, 'command');
     return;
   }
+  const ws = workspaceFor(uri);
+  if (ws && !scope.projectFor(uri)) {
+    await buildAndMaybeRun({ platform: 'c64', main: uri, workspaceRoot: ws.root }, true, 'command');
+    return;
+  }
   var project = scope.projectFor(uri);
   if (!project) {
     if (!await setMainFile(uri)) return;
@@ -873,7 +920,7 @@ async function exportRom(target: Target, rom: Uint8Array) {
 async function runBuild(target: Target, reason: BuildReason): Promise<BuildOutcome | undefined> {
   var main = target.main;
   // paths are relative to the main file's directory, like the IDE's project root
-  var rootUri = vscode.Uri.joinPath(main, '..');
+  var rootUri = target.workspaceRoot || workspaceFor(main)?.root || vscode.Uri.joinPath(main, '..');
   var toUri = (rel: string) => vscode.Uri.joinPath(rootUri, rel);
   var read = async (rel: string): Promise<Uint8Array | null> => {
     var uri = toUri(rel);
@@ -885,7 +932,7 @@ async function runBuild(target: Target, reason: BuildReason): Promise<BuildOutco
       return null;
     }
   };
-  var mainPath = path.posix.basename(main.path);
+  var mainPath = path.posix.relative(rootUri.path, main.path);
   var mainData = await read(mainPath);
   if (mainData == null) {
     vscode.window.showErrorMessage(`8bitworkshop: cannot read ${main.fsPath}`);
@@ -904,7 +951,12 @@ async function runBuild(target: Target, reason: BuildReason): Promise<BuildOutco
   var result: BuildOutcome;
   if (reason !== 'type') status.text = '$(sync~spin) ' + platformName(templates, target.platform);
   try {
-    var tool = target.tool || getToolForPlatform(target.platform, mainPath);
+    var configData = target.platform.split('.')[0] === 'c64' ? await read('c64workspace.json') : null;
+    var workspaceTool: string | undefined;
+    if (configData) {
+      try { workspaceTool = parseWorkspaceConfig(new TextDecoder().decode(configData)).assembler; } catch { /* worker reports it */ }
+    }
+    var tool = workspaceTool || target.tool || getToolForPlatform(target.platform, mainPath);
     result = await (await getBuilds(target.platform, tool, args.mainText)).call<BuildOutcome>('build', args);
   } catch (e) {
     if (e instanceof WorkerDisposedError) return;

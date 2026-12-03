@@ -108,6 +108,39 @@ export class SearchService {
 
     return deduped.slice(0, limit);
   }
+
+  /** Warm up project and toolchain indexes in background. */
+  warmUp() {
+    this.projectSource.ready().catch(() => {});
+    this.toolchainSource.ready().catch(() => {});
+  }
+
+  /** Update extracted symbols when a project file changes in the editor. */
+  onFileChanged(path: string, data: Uint8Array | string) {
+    this.projectSource.onFileChanged(path, data).catch(() => {});
+  }
+
+  onFileRemoved(path: string) {
+    this.projectSource.onFileRemoved(path);
+  }
+
+  /** Reset cached project and toolchain symbols when switching workspace/project. */
+  invalidate() {
+    this.projectSource.invalidate();
+    this.toolchainSource.invalidate();
+  }
+
+  getProjectSymbols(): SymbolRecord[] {
+    return this.projectSource.getSymbols();
+  }
+
+  getToolchainSymbols(): SymbolRecord[] {
+    return this.toolchainSource.getSymbols();
+  }
+
+  getIncludeFiles(): string[] {
+    return [...this.projectSource.getFileNames(), ...this.toolchainSource.getFileNames()];
+  }
 }
 
 // Export singleton

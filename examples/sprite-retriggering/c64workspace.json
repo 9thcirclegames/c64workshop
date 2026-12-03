@@ -1,0 +1,30 @@
+{
+  "name": "Sprite Retriggering",
+  "category": "Tutorials: C",
+  "language": "c",
+  "main": "test_multiplex.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "SPRITE RETRIGGER",
+    "id": "64",
+    "prgName": "TEST_MULTIPLEX",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "test_multiplex",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

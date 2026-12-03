@@ -278,3 +278,29 @@ describe('ProjectSource full-text search', function () {
     assert.strictEqual(hits[0].score, 980);
   });
 });
+
+describe('ProjectSource symbol synchronization', function () {
+  after(function () { setProjectProvider(() => null); });
+
+  it('indexes project symbols after the editor requests them first', async function () {
+    setProjectProvider(() => ({
+      mainPath: 'main.c',
+      iterateFiles: cb => cb('main.c', 'void target_function(void) {}'),
+    }));
+    const source = new ProjectSource();
+    assert.ok(source.getSymbols().some(s => s.name === 'target_function'));
+    await source.ready();
+    assert.ok(source.query('target_function', 10).some(h => h.record.kind === 'func'));
+  });
+
+  it('removes symbols when a file is deleted', async function () {
+    const files: Record<string, string> = { 'main.c': 'void target_function(void) {}', 'other.c': 'void removed_function(void) {}' };
+    setProjectProvider(() => ({ mainPath: 'main.c', iterateFiles: cb => Object.entries(files).forEach(([p, t]) => cb(p, t)) }));
+    const source = new ProjectSource();
+    await source.ready();
+    delete files['other.c'];
+    (source as any).onFileRemoved('other.c');
+    assert.ok(!source.getSymbols().some(s => s.name === 'removed_function'));
+    assert.ok(!source.query('removed_function', 10).some(h => h.record.kind === 'func'));
+  });
+});

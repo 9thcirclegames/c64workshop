@@ -50,7 +50,9 @@ export class Templates {
 
   /** presets/<dir>/<file> on disk. */
   async presetPath(platform: PlatformInfo, file: string): Promise<string> {
-    return path.join(await this.rootDir(), 'presets', platform.dir, file);
+    const root = await this.rootDir();
+    const examples = path.join(root, 'examples');
+    return path.join(fs.existsSync(examples) ? examples : path.join(root, 'presets'), platform.dir, file);
   }
 
   ////// pickers
@@ -194,7 +196,7 @@ export class Templates {
     var overwriteAll = false;
     for (var [from, to] of files) {
       var src = await this.presetPath(platform, from);
-      if (!fs.existsSync(src)) continue;
+      if (!fs.existsSync(src)) throw new Error(`Example file not found: ${from}`);
       var dest = vscode.Uri.joinPath(dir, to);
       if (!overwriteAll && await exists(dest)) {
         var answer = await vscode.window.showWarningMessage(`${to} already exists in ${path.basename(dir.fsPath)}.`, { modal: true },
@@ -227,9 +229,11 @@ export class PresetFileSystem implements vscode.FileSystemProvider {
     var [, id, ...rest] = uri.path.split('/');
     var platform = id && this.templates.platform(id);
     if (!platform) throw vscode.FileSystemError.FileNotFound(uri);
-    var dir = path.join(await this.templates.rootDir(), 'presets', platform.dir);
+    var root = await this.templates.rootDir();
+    var examples = path.join(root, 'examples');
+    var dir = path.resolve(fs.existsSync(examples) ? examples : path.join(root, 'presets'), platform.dir);
     var file = path.resolve(dir, rest.join('/'));
-    if (!file.startsWith(dir)) throw vscode.FileSystemError.NoPermissions(uri);
+    if (file !== dir && !file.startsWith(dir + path.sep)) throw vscode.FileSystemError.NoPermissions(uri);
     return file;
   }
 

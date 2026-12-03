@@ -1,0 +1,58 @@
+{
+  "worktree": {
+    "setup": "make build",
+    "teardown": "make down && make clean"
+  },
+  "scripts": {
+    "up": {
+      "command": "make up"
+    },
+    "down": {
+      "command": "make down"
+    },
+    "restart": {
+      "command": "make restart"
+    },
+    "logs": {
+      "command": "make logs"
+    },
+    "ps": {
+      "command": "make ps"
+    },
+    "build": {
+      "command": "make build"
+    },
+    "test": {
+      "command": "make test"
+    },
+    "test-cli": {
+      "command": "make test-cli"
+    },
+    "test-platforms": {
+      "command": "make test-platforms"
+    },
+    "test-worker": {
+      "command": "make test-worker"
+    },
+    "typecheck": {
+      "command": "make typecheck"
+    },
+    "clean": {
+      "command": "make clean"
+    }
+  },
+  "metadataGeneration": {
+    "title": {
+      "instructions": "Keep titles concise (3-6 words), without a leading verb."
+    },
+    "branchName": {
+      "instructions": "Use the format <type>/<short-kebab-slug> (e.g., feat/c64-pipeline, fix/d64-builder, chore/build-system)."
+    },
+    "commitMessage": {
+      "instructions": "Follow Conventional Commits in English, imperative mood, max 72 characters (feat:, fix:, refactor:, test:, docs:, chore:)."
+    },
+    "pullRequest": {
+      "instructions": "Include Summary, Changes, and Verification sections in the pull request body."
+    }
+  }
+}

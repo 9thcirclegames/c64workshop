@@ -1,0 +1,5 @@
+; 64tass BASIC autostart stub ($0801: 10 SYS 2061)
+* = $0801
+	.word (+), 10
+	.null $9e, format("%d", Start)
++	.word 0

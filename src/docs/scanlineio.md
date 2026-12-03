@@ -1,7 +1,7 @@
 # Scanline I/O
 
-The Scanline I/O window shows the I/O and VRAM accesses made during each
-scanline. It is available on platforms that implement `startProbing`.
+The Scanline I/O window shows the I/O accesses made during each scanline.
+It is available on platforms that implement `startProbing`.
 
 Each row is one scanline:
 
@@ -16,4 +16,3 @@ This makes it easy to see where per-scanline register writes (raster
 effects) occur relative to the start of the visible line.
 
 The view shows a complete frame, and might be incomplete during debugging.
-

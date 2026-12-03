@@ -35,8 +35,6 @@ Supported values:
 | Debug symbol | `mainloop` |
 | Memory byte | `[$0200]` or `#mem[$0200]` |
 | Memory word | `#mem16[$0200]` (little-endian) |
-| Video RAM byte | `#vram[$2000]` |
-| Video RAM word | `#vram16[$2000]` |
 | Current scanline | `#scanline` |
 | Current line clock | `#lineclock` |
 

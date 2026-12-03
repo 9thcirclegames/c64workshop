@@ -3,6 +3,7 @@
 // files and imported repositories the platform has.
 
 import { Preset } from "../common/baseplatform";
+import { WorkspaceSummary } from "../common/workspaceapi";
 
 export const PRESET_FILTER_ALL = "__all__";
 export const PRESET_FILTER_LOCAL_FILES = "__local_files__";
@@ -43,4 +44,16 @@ export function resolvePresetFilter(filters: PresetFilter[], selected: string): 
 export function getPresetFilterLabel(filters: PresetFilter[], key: string): string {
   const filter = filters.find(filter => filter.key == key);
   return filter ? filter.label : "All";
+}
+
+export function getWorkspaceCategoryFilters(workspaces: WorkspaceSummary[]): PresetFilter[] {
+  const filters: PresetFilter[] = [{ key: PRESET_FILTER_ALL, label: "All Workspaces" }];
+  const seen = new Set<string>();
+  for (const ws of workspaces) {
+    if (ws.category && !seen.has(ws.category)) {
+      seen.add(ws.category);
+      filters.push({ key: ws.category, label: ws.category });
+    }
+  }
+  return filters;
 }

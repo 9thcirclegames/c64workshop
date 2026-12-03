@@ -422,7 +422,9 @@
           ".ca65",
           ".xa",
           ".nesasm",
-          ".acme"
+          ".acme",
+          ".tass",
+          ".64tass"
         ],
         "configuration": "./out/syntaxes/8bws-6502.language-configuration.json"
       },

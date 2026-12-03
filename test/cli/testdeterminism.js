@@ -36,31 +36,7 @@ async function checkDeterministic(platid, frames, romid) {
 describe('Deterministic replay', function () {
   this.timeout(120000);
 
-  // a JS scanline machine, the two that had state-restore bugs, and a WASM
-  // machine of each kind
-  it('should replay mw8080bw exactly', async function () {
-    assert.strictEqual(await checkDeterministic('mw8080bw', 20), 'insn');
-  });
-  it('should replay apple2 exactly', async function () {
-    await checkDeterministic('apple2', 20);
-  });
-  it('should replay atari8-800 exactly (ANTIC left/right must round-trip)', async function () {
-    await checkDeterministic('atari8-800', 20);
-  });
-  it('should replay atari8-5200 exactly (key-down IRQ must be redelivered)', async function () {
-    await checkDeterministic('atari8-5200', 20);
-  });
   it('should replay c64 exactly (joymask must round-trip)', async function () {
     assert.strictEqual(await checkDeterministic('c64', 20), 'clock');
-  });
-  it('should replay zx exactly (joymask must round-trip)', async function () {
-    await checkDeterministic('zx', 20);
-  });
-  it('should replay nes exactly (jsnes save states must not alias live arrays)', async function () {
-    assert.strictEqual(await checkDeterministic('nes', 20), 'insn');
-  });
-  it('should replay vcs.jt4 exactly (Javatari power-on noise and TIA colors)', async function () {
-    // the ROMs live under the base platform's folder
-    assert.strictEqual(await checkDeterministic('vcs.jt4', 20, 'vcs'), 'insn');
   });
 });

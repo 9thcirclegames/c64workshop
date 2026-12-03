@@ -485,7 +485,8 @@ export class AssetEditorView implements ProjectView, pixed.EditorContext {
       this.deferrednodes = [];
       if (this.maindiv.children().length === 0) {
         $('<div class="asset_no_assets"/>')
-          .text("No asset declarations found.")
+          .append(document.createTextNode('No assets found. Add an asset header to a source file. '))
+          .append($('<a href="#help/asset-headers"/>').text('Learn how'))
           .appendTo(this.maindiv);
       }
       this.scrollToAssetFromHash();
@@ -542,4 +543,3 @@ export class AssetEditorView implements ProjectView, pixed.EditorContext {
   }
 
 }
-

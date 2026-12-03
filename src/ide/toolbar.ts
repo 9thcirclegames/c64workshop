@@ -3,6 +3,7 @@
 
 import { formatKey } from "./shortcutbar";
 import { KeyBinder, parseKeyBinding } from "./keys";
+import { renderGlyphIcons } from "./icons";
 
 // Lazy mousetrap require: mousetrap references `document` at module load time,
 // which crashes in Node-based tests (window is polyfilled, document is not).
@@ -72,19 +73,31 @@ export class Toolbar {
     newGroup() {
       return this.grp = $(document.createElement("span")).addClass("btn_group").appendTo(this.span).hide();
     }
-    add(key:string, alttext:string, icon:string, fn:(e,combo) => void) {
+    add(key:string, alttext:string, icon:string, fn:(e,combo) => void, disabledReason?:string) {
       var btn = null;
+      const isDisabled = Boolean(disabledReason) || !fn;
       if (icon) {
         btn = $(document.createElement("button")).addClass("btn");
         if (icon.startsWith('glyphicon')) {
           icon = '<span class="glyphicon ' + icon + '" aria-hidden="true"></span>';
         }
         btn.html(icon);
-        btn.prop("title", key ? (alttext+" ("+formatKey(key)+")") : alttext);
-        btn.click(fn);
+        const keyHint = (key && !isDisabled) ? (" (" + formatKey(key) + ")") : "";
+        const titleText = disabledReason
+          ? (alttext + " — " + disabledReason)
+          : (alttext + keyHint);
+        btn.prop("title", titleText);
+        btn.attr('aria-label', alttext);
+        if (isDisabled) {
+          btn.prop("disabled", true);
+          btn.attr("aria-disabled", "true");
+        } else {
+          btn.click(fn);
+        }
+        renderGlyphIcons(btn[0]);
         this.grp.append(btn).show();
       }
-      if (key) {
+      if (key && !isDisabled) {
         if (!this.focusDiv && parseKeyBinding(key)) {
           // layout-safe global binding: fires even when the editor has focus
           this.keybinder.bind(key, fn);
@@ -96,6 +109,5 @@ export class Toolbar {
       }
       return btn;
     }
-    
-  }
-  
+
+}

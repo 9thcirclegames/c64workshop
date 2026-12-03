@@ -38,7 +38,10 @@ export function listPackFiles(root: string): { [pack: string]: string[] } {
     // a symlinked directory (presets/msx-libcv -> coleco) becomes a copy,
     // since Windows can't make symlinks
     for (var g of expandLink(root, f, tracked)) {
-      if (!ASSET_EXCLUDE.test(g) && !isUnreviewedFile(g)) out[packForFile(g)].push(g);
+      const file = path.join(root, g);
+      if (fs.existsSync(file) && fs.statSync(file).isFile() && !ASSET_EXCLUDE.test(g) && !isUnreviewedFile(g)) {
+        out[packForFile(g)].push(g);
+      }
     }
   }
   for (var name in EXTRA_FILES) out[name].push(...EXTRA_FILES[name].filter(f => !isUnreviewedFile(f)));

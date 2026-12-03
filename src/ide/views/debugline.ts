@@ -5,9 +5,11 @@
 import { StateEffect, StateField } from "@codemirror/state";
 import { Decoration, DecorationSet, EditorView, WidgetType } from "@codemirror/view";
 import { SourceLocation } from "../../common/workertypes";
-import { bpStore } from "../breakpoints";
-import { breakpointMarkers, currentPcMarker, errorMarkers, statusMarkers } from "./gutter";
+import { bpStore, canUseBreakpoints } from "../breakpoints";
+import { breakpointMarkers, currentPcMarker, errorMarkers, setCanUseBreakpointsFn, statusMarkers } from "./gutter";
 import { currentPc } from "./visuals";
+
+setCanUseBreakpointsFn(canUseBreakpoints);
 
 // Variable values drawn at the end of the source lines that name them, while
 // the program is stopped. Replaced wholesale on every stop; cleared on run.

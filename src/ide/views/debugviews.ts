@@ -11,6 +11,8 @@ import { computeMemoryMapLayout, stripeBounds, addressAtOffset, MemMapBlock, Mem
 import { computeDumpLines } from "../../common/symbols/dumplines";
 import { current_project, getWorkerParams, lastDebugState, openLocationForPC, platform, projectWindows, runToPC, setupBreakpoint } from "../ui";
 import { bpStore, resolveBreakpoints, ResolvedBreakpoint } from "../breakpoints";
+import { renderGlyphIcons } from "../icons";
+import { memoryRangeTip, probeLogTip, symbolActivityTip } from "../contexttips";
 import { newDiv, ProjectView } from "./baseviews";
 import { SourceEditor } from "./editors";
 
@@ -57,6 +59,7 @@ export class MemoryView implements ProjectView {
           if (dlr) linediv.classList.add('seg_' + this.getMemorySegment(this.dumplines[row].a | this.hibits));
         }
         if (row == this.gotoRow) linediv.classList.add('goto_line');
+        linediv.title = this.getMemoryLineTip(row);
         linediv.appendChild(document.createTextNode(s));
         return linediv;
       }
@@ -109,6 +112,7 @@ export class MemoryView implements ProjectView {
         var row = parseInt(div.attr('data-index'));
         var oldtext = div.text();
         var newtext = this.getMemoryLineAt(row);
+        e.title = this.getMemoryLineTip(row);
         if (oldtext != newtext)
           div.text(newtext);
         div.toggleClass('goto_line', row == this.gotoRow);
@@ -143,6 +147,14 @@ export class MemoryView implements ProjectView {
     for (var i = n2; i < 16; i++) s += '   ';
     if (sym) s += '  ' + sym;
     return s;
+  }
+
+  getMemoryLineTip(row: number): string {
+    const lines = this.getDumpLines();
+    const line = lines && lines[row];
+    if (lines && !line) return '';
+    const start = ((line ? line.a : row * 16) | this.hibits) >>> 0;
+    return memoryRangeTip(start, line ? line.l : 16);
   }
 
   readAddress(n: number) {
@@ -262,7 +274,7 @@ export class BinaryFileView implements ProjectView {
       if (i == 8) s += ' ';
       s += ' ' + (read >= 0 ? hex(read, 2) : '  ');
     }
-    return { text: s };
+    return { text: s, title: memoryRangeTip(offset, Math.min(16, this.data.length - offset)) };
   }
 
   refresh() {
@@ -291,7 +303,7 @@ export class MemoryMapView implements ProjectView {
       `${b.name ? b.name + ': ' : ''}$${hex(b.start, 4)} - $${hex(b.end - 1, 4)} (${b.approx ? '~' : ''}${b.end - b.start} bytes)`;
     var hidden = block.hidden || [];
     div.text(block.name + (hidden.length ? ` +${hidden.length}` : ''));
-    div.attr('title', [block].concat(hidden).map(describe).join('\n'));
+    div.attr('title', [block].concat(hidden).map(describe).join('\n') + '\nClick to inspect this address in Memory Browser.');
     if (block.type) div.addClass('segment-' + block.type);
     // widen into lanes to the right that are free over this range
     var span = col.lanes - block.lane;
@@ -302,7 +314,7 @@ export class MemoryMapView implements ProjectView {
     div.css('grid-row', `${bounds.indexOf(block.start) + 2} / ${bounds.indexOf(block.end) + 2}`);
     div.css('grid-column', `${colstart + block.lane} / span ${span}`);
     div.click(() => {
-      // TODO: what if memory browser does not exist?
+      if (!projectWindows.isWindow('#memory')) return;
       var memview = projectWindows.createOrShow('#memory') as MemoryView;
       memview.scrollToAddress(block.start);
     });
@@ -443,6 +455,7 @@ export abstract class ProbeViewBaseBase {
     if (s) {
       if (!this.tooldiv) {
         this.tooldiv = document.createElement("div");
+        this.tooldiv.classList.add("probeview"); // [c64lp] unified look for all sond views
         this.tooldiv.setAttribute("class", "tooltiptrack");
         document.body.appendChild(this.tooldiv);
       }
@@ -458,6 +471,7 @@ export abstract class ProbeViewBaseBase {
       this.probe.singleFrame = !this.cumulativeData;
       this.tick();
     } else {
+      this.showTooltip(null);
       if (this.probe) this.probe.singleFrame = true;
       platform.stopProbing();
       this.probe = null;
@@ -546,6 +560,7 @@ abstract class ProbeViewBase extends ProbeViewBaseBase {
 
   createCanvas(parent: HTMLElement, width: number, height: number) {
     var div = document.createElement('div');
+    div.classList.add('probeview'); // [c64lp] unified look for all sond views
     var canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
@@ -838,7 +853,7 @@ export class ProbeLogView extends ProbeViewBaseBase {
       if (xtra.indexOf("Write ") >= 0) c = "seg_io";
       // if (xtra.indexOf("Stack ") >= 0) c = "seg_code";
     }
-    return { text: s, clas: c };
+    return { text: s, clas: c, title: line ? probeLogTip(line.row, line.col, line.asm, line.info) : undefined };
   }
   refresh() {
     this.tick();
@@ -907,7 +922,8 @@ export class ScanlineIOView extends ProbeViewBaseBase {
       }
     }
     if (line[-1]) s += ' ' + line[-1]; // executing symbol
-    return { text: s, clas: c };
+    const accesses = line.filter(value => value !== undefined).length;
+    return { text: s, clas: c, title: `Scanline ${row}: ${accesses} recorded I/O positions. | marks the estimated horizontal blank.` };
   }
   refresh() {
     this.tick();
@@ -964,7 +980,7 @@ export class ProbeSymbolView extends ProbeViewBaseBase {
   getMemoryLineAt(row: number): VirtualTextLine {
     // header line
     if (row == 0) {
-      return { text: lpad("Symbol", 35) + lpad("Reads", 8) + lpad("Writes", 8) };
+      return { text: lpad("Symbol", 35) + lpad("Reads", 8) + lpad("Writes", 8), title: 'Counts refer to recorded memory accesses.' };
     }
     var sym = this.keys[row - 1];
     var line = this.dumplines && this.dumplines[sym];
@@ -988,7 +1004,8 @@ export class ProbeSymbolView extends ProbeViewBaseBase {
       s = lpad(sym, 35);
       c = 'seg_unknown';
     }
-    return { text: s, clas: c };
+    return { text: s, clas: c, title: sym && line
+      ? symbolActivityTip(sym, line[ProbeFlags.MEM_READ] | 0, line[ProbeFlags.MEM_WRITE] | 0) : undefined };
   }
 
   refresh() {
@@ -1039,11 +1056,16 @@ export class BreakpointsView implements ProjectView {
     const form = $('<div class="bp-form"/>');
     const targetInput = $('<input type="text" class="bp-input" spellcheck="false"/>')
       .attr('placeholder', 'address or symbol (e.g. $8000, mainloop)')
+      .attr('title', 'Use a hexadecimal address or a program symbol.')
+      .attr('aria-label', 'Breakpoint address or symbol')
       .val(editing && editing.bp.type == 'address' ? editing.bp.target : '');
     const condInput = $('<input type="text" class="bp-input" spellcheck="false"/>')
       .attr('placeholder', 'condition (e.g. A>=$20, #scanline==222)')
+      .attr('title', 'Optional: stop only when this expression is true.')
+      .attr('aria-label', 'Breakpoint condition (optional)')
       .val(editing ? editing.bp.condition || '' : '');
-    const submit = $('<button class="btn btn-default btn-xs bp-submit"/>').text(editing ? 'Save' : 'Add');
+    const submit = $('<button class="btn btn-default btn-xs bp-submit"/>').text(editing ? 'Save' : 'Add')
+      .attr('title', editing ? 'Save the breakpoint changes.' : 'Add a breakpoint at the address or symbol.');
     const cancel = $('<button class="btn btn-default btn-xs bp-submit"/>').text('Cancel');
     cancel.toggle(editing != null);
     cancel.click(() => { this.editingId = null; this.render(); });
@@ -1137,6 +1159,7 @@ export class BreakpointsView implements ProjectView {
       .attr('title', 'Delete breakpoint')
       .on('click', () => bpStore.remove(bp.id));
     row.append(editBtn, delBtn);
+    renderGlyphIcons(row[0]);
 
     if (!bp.enabled) row.addClass('bp-disabled');
     return row;

@@ -1,0 +1,30 @@
+{
+  "name": "Scrolling (Single Buffer)",
+  "category": "Tutorials: C",
+  "language": "c",
+  "main": "scroll1.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "SCROLLING SINGLE",
+    "id": "64",
+    "prgName": "SCROLL1",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "scroll1",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

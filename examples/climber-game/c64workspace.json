@@ -1,0 +1,30 @@
+{
+  "name": "Climber Game",
+  "category": "Examples: Games & Demos (C)",
+  "language": "c",
+  "main": "climber.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "CLIMBER GAME",
+    "id": "64",
+    "prgName": "CLIMBER",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "climber",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

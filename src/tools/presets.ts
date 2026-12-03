@@ -36,31 +36,34 @@ export function savedName(t: TemplateInfo): string {
 }
 
 /**
- * The files to copy for a template, as [name in presets/<dir>, name in the
- * copy]: the main file, the files only this template reads, and with
- * `libraries` the ones other templates read too. Without them, a build still
- * finds the shared ones in presets/.
+ * The files to copy, as [name in the asset root, name in the copy]. Workspace
+ * examples store paths under their slug but must be copied relative to it.
+ * Older indexes with flat filenames retain their original behaviour.
  */
 export function templateFiles(t: TemplateInfo, libraries: boolean): [string, string][] {
   const files: [string, string][] = [[t.id, savedName(t)]];
-  for (const f of t.files.concat(libraries ? t.shared : [])) files.push([f, f]);
+  const prefix = t.saveAs && t.id.includes('/') ? t.id.slice(0, t.id.lastIndexOf('/') + 1) : '';
+  for (const f of t.files.concat(libraries ? t.shared : []))
+    files.push([f, prefix && f.startsWith(prefix) ? f.slice(prefix.length) : f]);
   return files;
 }
 
 /**
- * A template by a user's spelling: "nes/hello.c", "nes/hello" (extension
- * left off), "nes/skeleton.cc65", case ignored. Throws, listing the matches,
+ * A template by its workspace path or filename, with or without extension,
+ * case ignored. Throws, listing the matches,
  * if it names none or more than one.
  */
 export function findTemplate(index: PresetIndex, spec: string): { platform: PlatformInfo, template: TemplateInfo } {
   const slash = spec.indexOf('/');
-  if (slash <= 0 || slash === spec.length - 1) throw new Error(`Name a preset as <platform>/<file>, like nes/hello.c. Try: 8bws presets`);
+  if (slash <= 0 || slash === spec.length - 1) throw new Error(`Name a preset as <platform>/<file>, like c64/helloc.c. Try: 8bws presets`);
   const platform = index.platforms.find((p) => p.id === spec.slice(0, slash).toLowerCase());
   if (!platform) throw new Error(`No platform '${spec.slice(0, slash)}'. Try: 8bws presets`);
   const want = spec.slice(slash + 1).toLowerCase();
   const stem = (s: string) => s.toLowerCase().replace(/\.[^./]+$/, '');
   const exact = platform.templates.filter((t) => t.id.toLowerCase() === want);
-  const found = exact.length ? exact : platform.templates.filter((t) => stem(t.id) === want);
+  const basename = (s: string) => s.slice(s.lastIndexOf('/') + 1).toLowerCase();
+  const found = exact.length ? exact : platform.templates.filter((t) =>
+    basename(t.id) === want || stem(t.id) === want || stem(basename(t.id)) === want);
   if (found.length === 1) return { platform, template: found[0] };
   const names = (found.length ? found : platform.templates).map((t) => t.id).join(', ');
   throw new Error(found.length
@@ -82,13 +85,15 @@ export function copyTemplate(presetsDir: string, platform: PlatformInfo, t: Temp
     // names come from our own index, but keep a bad one from leaving `dir`
     if (path.relative(path.resolve(dir), f.dest).startsWith('..')) throw new Error(`Bad file name in preset: ${f.to}`);
   }
-  const present = files.filter((f) => fs.existsSync(f.from));
-  if (!present.length || present[0].to !== savedName(t)) throw new Error(`${t.id} isn't in ${src}`);
-  const clash = present.filter((f) => fs.existsSync(f.dest)).map((f) => f.to);
+  for (const f of files) {
+    if (!f.from.startsWith(path.resolve(src) + path.sep)) throw new Error(`Bad source name in preset: ${f.from}`);
+    if (!fs.existsSync(f.from) || !fs.statSync(f.from).isFile()) throw new Error(`${f.from} isn't in ${src}`);
+  }
+  const clash = files.filter((f) => fs.existsSync(f.dest)).map((f) => f.to);
   if (clash.length && !opts.force) throw new Error(`${clash.join(', ')} already in ${dir}. Use --force to overwrite, or pick another directory.`);
-  for (const f of present) {
+  for (const f of files) {
     fs.mkdirSync(path.dirname(f.dest), { recursive: true });
     fs.copyFileSync(f.from, f.dest);
   }
-  return present.map((f) => f.to);
+  return files.map((f) => f.to);
 }

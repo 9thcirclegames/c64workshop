@@ -1,0 +1,10 @@
+* = $0801
+    .word (+), 10
+    .null $9e, format("%d", Start)
++   .word 0
+Start
+    lda #$0e
+    sta $d020
+    jsr $e544
+Loop
+    jmp Loop

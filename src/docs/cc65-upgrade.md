@@ -17,14 +17,14 @@ There are a few potential incompatibilities in the new compiler:
 - **Inline assembly.** cc65 now optimizes non-volatile inline assembly.
   8bitworkshop runs with `--disable-opt OptLoadStore1` to prevent unexpected changes.
 - **`NULL` is now `((void*)0)`** from `<stddef.h>`, so headers that
-  defined their own `NULL` had to stop (see `neslib.h`).
+  defined their own `NULL` had to stop.
 - **Signed constant overflow warning**. For example, `128 << 8`
   is now an error-adjacent warning and needs an unsigned constant (`128u << 8`).
 - **Recursing into `main()` is an error.** Programs that tail-called
   `main()` need an explicit loop instead.
 - **`#pragma bss-name`/`data-name` regions must be closed.** Without a
   matching `pop`, the newer compiler could place earlier globals into
-  `ZEROPAGE` and overflow the 256-byte area. (See `nes/chase.c`.)
+  `ZEROPAGE` and overflow the 256-byte area.
 - **`sp` was renamed to `c_sp`.** The old alias still works but emits an
   `ld65` deprecation warning. Assembly code may need to be modified.
 
@@ -32,8 +32,3 @@ There are a few potential incompatibilities in the new compiler:
 
 8bitworkshop treats only **errors** as build failures; `Warning:` lines are
 ignored so a clean build does not fail on style or version noise.
-
-## Apple II graphics
-
-The stock lo-res driver (`a2.lo.s`) required a small upstream
-patch (a stray branch in `INSTALL`).

@@ -6,7 +6,7 @@
 // The list comes from the platforms themselves: each platform module is
 // loaded headlessly and asked for getPresets(), the same list the IDE puts in
 // its Examples menu, plus the skeleton.<tool> templates it offers for a new
-// file. Files that happen to sit under presets/ but that no platform lists
+// file. Files that happen to sit under examples/ but that no platform lists
 // (headers, libraries, editor scratch) are not built.
 //
 //   npm run buildpresets                     # everything
@@ -45,7 +45,7 @@ import { getBasePlatform } from '../common/util';
 import { PLATFORM_PARAMS } from '../worker/platforms';
 import { c } from './cliformat';
 
-const PRESETS_DIR = 'presets';
+const PRESETS_DIR = 'examples';
 const PLATFORM_SRC_DIR = 'src/platform';
 
 export interface RunResult {
@@ -91,7 +91,7 @@ export interface BuildOptions {
     run?: boolean;          // load each build and run it
     frames?: number;        // frames to advance when running (default 300)
     pngDir?: string;        // directory to write a screenshot into, when running
-    presetsDir?: string;    // where the preset files live (default 'presets')
+    presetsDir?: string;    // where the example files live (default 'examples')
 }
 
 const DEFAULT_TIMEOUT = 120000;
@@ -141,7 +141,9 @@ async function importAllPlatforms(warn: (s: string) => void) {
 // Which tool builds a preset: the same table the IDE's platform objects use
 // (src/common/toolselect.ts).
 function toolForPreset(relpath: string, platform: string): string | null {
-    const tool = getToolForFilename(path.basename(relpath), platform);
+    const configPath = path.join(PRESETS_DIR, path.dirname(relpath), 'c64workspace.json');
+    const config = fs.existsSync(configPath) ? JSON.parse(fs.readFileSync(configPath, 'utf8')) : null;
+    const tool = config?.assembler || getToolForFilename(path.basename(relpath), platform);
     // remote: tools need a build server, so they can't be checked offline
     if (!tool || tool.startsWith('remote:') || !TOOLS[tool]) return null;
     return tool;
@@ -169,8 +171,9 @@ export function skeletonBuildName(tool: string, skelname: string): string {
 
 // The new-file templates a platform offers, which the IDE finds the same way:
 // by looking for presets/<base platform>/skeleton.<tool>.
-function listSkeletons(dir: string, platform: string, skelTools: { [name: string]: string }): PresetEntry[] {
+function listSkeletons(platform: string, skelTools: { [name: string]: string }): PresetEntry[] {
     const found: PresetEntry[] = [];
+    const dir = '.templates';
     let entries: string[];
     try {
         entries = fs.readdirSync(path.join(PRESETS_DIR, dir)).sort();
@@ -228,10 +231,10 @@ export async function listPresets(
     // same; report each dir+tool pair once
     const noSkeleton = new Set<string>();
     const keep = (e: PresetEntry) => {
-        if (seen.has(e.preset)) return;
-        seen.add(e.preset);
         if (platform && e.platform !== platform) return;
         if (filter && e.preset.indexOf(filter) < 0) return;
+        if (seen.has(e.preset)) return;
+        seen.add(e.preset);
         found.push(e);
     };
     for (const id of Object.keys(PLATFORMS).sort()) {
@@ -249,13 +252,12 @@ export async function listPresets(
             warn(`platform ${id}: ${e}`);
             continue;
         }
-        // presets are served from presets/<base platform>/, as the IDE's
-        // WebPresetsFileSystem does it
         const dir = getBasePlatform(id);
         const presetTools = new Set<string>();
         for (const preset of presets || []) {
             if (!preset || !preset.id) continue;
-            const relpath = dir + '/' + preset.id;
+            const directExists = fs.existsSync(path.join(PRESETS_DIR, preset.id));
+            const relpath = directExists ? preset.id : (dir + '/' + preset.id);
             if (!seen.has(relpath) && !fs.existsSync(path.join(PRESETS_DIR, relpath))) {
                 missing[id] = (missing[id] || 0) + 1;
                 seen.add(relpath);
@@ -267,22 +269,22 @@ export async function listPresets(
             presetTools.add(tool);
             keep({ preset: relpath, platform: id, tool });
         }
-        const skeletons = listSkeletons(dir, id, skelTools);
+        const skeletons = listSkeletons(id, skelTools);
         for (const skel of skeletons) keep(skel);
-        // a platform whose examples are built with a tool but that ships no
-        // skeleton.<tool> can't offer that tool in the IDE's new-file menu
-        const have = new Set(skeletons.map((s) => s.tool));
-        for (const tool of presetTools) {
-            if (have.has(tool)) continue;
-            const key = dir + '/' + tool;
-            if (noSkeleton.has(key)) continue;
-            noSkeleton.add(key);
-            warn(`platform ${id}: no skeleton for tool ${tool} ` +
-                `(${PRESETS_DIR}/${dir}/skeleton.${getSkeletonName(tool)})`);
+        if (skeletons.length > 0) {
+            const have = new Set(skeletons.map((s) => s.tool));
+            for (const tool of presetTools) {
+                if (have.has(tool)) continue;
+                const key = dir + '/' + tool;
+                if (noSkeleton.has(key)) continue;
+                noSkeleton.add(key);
+                warn(`platform ${id}: no skeleton for tool ${tool} ` +
+                    `(${PRESETS_DIR}/.templates/skeleton.${getSkeletonName(tool)})`);
+            }
         }
     }
     for (const id of Object.keys(missing).sort()) {
-        err(`platform ${id}: ${missing[id]} preset(s) not in presets/${getBasePlatform(id)}/`);
+        err(`platform ${id}: ${missing[id]} preset(s) not in ${PRESETS_DIR}/`);
     }
     for (const e of libraryCollisions(PRESETS_DIR, PLATFORM_PARAMS)) err(e);
     found.sort((a, b) => a.preset < b.preset ? -1 : a.preset > b.preset ? 1 : 0);
@@ -810,10 +812,8 @@ async function main() {
         fs.writeFileSync(jsonFile, JSON.stringify(report, null, 1));
         console.log(dim(`\nwrote ${jsonFile}`));
     }
-    if (baseline) {
-        process.exit(compareToBaseline(results, baseline) ? 1 : 0);
-    }
-    if (errors.length) {
+    const regressions = baseline ? compareToBaseline(results, baseline) : 0;
+    if (errors.length || (baseline ? regressions > 0 : failed.length > 0)) {
         process.exit(1);
     }
 }

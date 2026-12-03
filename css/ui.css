@@ -181,6 +181,7 @@ body.tab-layout #notebook > #emulator.active {
   /* fill the notebook: flex-grow takes the height, width overrides the
      calc(% - gutter) width that Split.js sets inline */
   flex:1 1 auto;
+  min-height:0;
   width:100% !important;
 }
 body.tab-layout #notebook > .gutter {
@@ -215,8 +216,30 @@ body.tab-layout #platformsMenuButton .platform_name {
   vertical-align:bottom;
 }
 #workspace {
+  display:flex;
+  flex-direction:column;
+  min-width:0;
+  min-height:0;
   background-color:#333;
   overflow:hidden;
+}
+#workspace_main {
+  position:relative;
+  flex:1 1 0;
+  min-width:0;
+  min-height:120px;
+  overflow:hidden;
+}
+#workspace_bottom {
+  flex:0 0 auto;
+  display:flex;
+  flex-direction:column;
+  min-width:0;
+  min-height:0;
+  overflow:hidden;
+}
+#workspace_bottom[hidden] {
+  display:none !important;
 }
 #shortcuts_bar {
   position:relative;
@@ -295,41 +318,6 @@ div.memdump {
   margin-top: 20px auto 0;
   font-family: "Andale Mono", "Menlo", "Lucida Console", monospace;
   font-size: 10pt;
-}
-div.mem_info {
-  position: fixed;
-  right: 1em;
-  bottom: 2em;
-  background-color: #333;
-  color: #66ff66;
-  z-index: 12;
-  font-family: "Andale Mono", "Menlo", "Lucida Console", monospace;
-  font-size: 12pt;
-  box-shadow: 0px 0px 8px rgba(0,0,0,.5);
-}
-div.mem_info_msg {
-  white-space: pre;
-  padding: 20px;
-  max-height: 80vh;
-  overflow-y: auto;
-}
-div.mem_info a {
-  color: #99ff99;
-  font-weight: bold;
-  text-decoration: underline;
-}
-div.mem_info a:hover {
-  background-color: #333399;
-  cursor: pointer;
-}
-div.mem_info a.selected {
- color: #ffffff;
-}
-div.mem_info button {
-  color: #fff;
-}
-.mem_info_links {
- text-align:right;
 }
 .btn_group {
   display:flex;
@@ -502,7 +490,9 @@ div.emuspacer {
   pointer-events:auto;
   cursor: crosshair;
 }
-.emuvideo:focus {
+.emuvideo:focus,
+.emuvideo:focus-within,
+.emuvideo.is-focused {
   border-color:#888;
 }
 canvas.pixelated {
@@ -1481,6 +1471,18 @@ div.scripting-cell button.scripting-enabled {
 }
 .gutter-offset-marker:hover {
   text-decoration: underline;
+}
+.gutter-clock-badge {
+  display: inline-block;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgba(255, 185, 40, 0.16);
+  border: 1px solid rgba(255, 185, 40, 0.36);
+  color: #ffb928;
+  font-weight: 600;
+  font-size: 0.92em;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
 }
 .gutter-breakpoint,
 .gutter-breakpoint-placeholder {

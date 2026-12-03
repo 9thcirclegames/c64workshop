@@ -21,14 +21,17 @@ import type { PresetIndex, TemplateInfo } from '../../src/tools/presettypes';
 
 const rootDir = path.resolve(process.argv[2] || path.join(__dirname, '../..'));
 const outFile = path.resolve(process.argv[3] || path.join(__dirname, 'presets.json'));
-const presetsDir = path.join(rootDir, 'presets');
+const presetsDir = path.join(rootDir, 'examples');
 
 /** The IDE's platform menu: [family, id, name], in menu order. */
 function readPlatformMenu(): [string, string, string][] {
   // strip HTML comments: commented-out menu entries (e.g. vectrex) aren't offered
   var html = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf-8').replace(/<!--[\s\S]*?-->/g, '');
+  // Only the platform menu, not unrelated File/Help headings before it.
+  html = html.slice(html.indexOf('id="platformsMenuButton"'));
+  html = html.slice(0, html.indexOf('</ul>'));
   var out: [string, string, string][] = [];
-  var family = '';
+  var family = 'Computers';
   var re = /href="javascript:void\(0\)">([^<]+)<|href="\?platform=([^"&]+)">([^<]+)</g;
   var m: RegExpExecArray | null;
   while ((m = re.exec(html)) != null) {
@@ -61,6 +64,7 @@ function language(tool: string): string {
 
 /** The name a blank program gets: main + an extension that picks this tool. */
 function blankFileName(platform: string, tool: string, defaultExts: string[]): string | null {
+  if (tool === 'sdcc' && getToolForPlatform(platform, 'main-sdcc.c') === tool) return 'main-sdcc.c';
   var meta = TOOL_META[tool];
   var exts = (meta && meta.extensions || []).concat(defaultExts);
   for (var ext of exts) {
@@ -71,29 +75,32 @@ function blankFileName(platform: string, tool: string, defaultExts: string[]): s
 }
 
 async function templatesFor(platform: string, plat: any): Promise<TemplateInfo[]> {
-  var dir = getBasePlatform(platform);
   var read = (rel: string) => {
-    var p = path.join(presetsDir, dir, rel);
+    var p = path.join(presetsDir, rel);
     if (!fs.existsSync(p) || !fs.statSync(p).isFile()) return null;
-    return isProbablyBinary(rel) ? new Uint8Array(fs.readFileSync(p)) : fs.readFileSync(p, 'utf-8');
+    const data = fs.readFileSync(p);
+    return isProbablyBinary(rel, data) ? new Uint8Array(data) : data.toString('utf-8');
   };
   var getTool = (fn: string) => getToolForPlatform(platform, fn);
   var templates: TemplateInfo[] = [];
 
   // blank programs first: one per tool the platform offers with a skeleton
-  var defaultExts: string[] = plat.getDefaultExtensions ? plat.getDefaultExtensions() : [];
+  var defaultExts: string[] = plat.getDefaultExtensions ? plat.getDefaultExtensions().slice() : [];
+  if (getRootBasePlatform(platform) === 'c64' && !defaultExts.includes('.sdcc')) defaultExts.push('.sdcc');
   var seenTools = new Set<string>();
   for (var ext of defaultExts) {
     var tool = getTool('main' + ext);
     if (!tool || seenTools.has(tool) || tool.startsWith('remote:')) continue;
     seenTools.add(tool);
-    var skel = 'skeleton.' + getSkeletonName(tool);
-    if (read(skel) == null) continue;
+    var skel = '.templates/skeleton.' + getSkeletonName(tool);
+    var skeletonText = read(skel);
+    if (typeof skeletonText !== 'string') continue;
     var name = blankFileName(platform, tool, defaultExts);
     if (!name) continue;
+    var deps = await resolveDependencies({ readFile: async (p: string) => read(p) }, skel, skeletonText, platform, getTool);
     templates.push({
       id: skel, name: `Blank ${language(tool)} program (${TOOL_META[tool]?.name || tool})`,
-      category: 'Start here', tool, saveAs: name, files: [], shared: [],
+      category: 'Start here', tool, saveAs: name, files: deps.map(d => d.path), shared: [],
     });
   }
 
@@ -104,23 +111,31 @@ async function templatesFor(platform: string, plat: any): Promise<TemplateInfo[]
     if (preset.category) category = preset.category;
     var text = read(preset.id);
     if (typeof text !== 'string') continue;
-    var tool = getTool(preset.id);
+    var workspace = path.posix.dirname(preset.id);
+    var configPath = workspace + '/c64workspace.json';
+    var configText = read(configPath);
+    if (typeof configText !== 'string') throw new Error(`Missing workspace manifest ${configPath}`);
+    var config = JSON.parse(configText);
+    var tool = config.assembler || getTool(preset.id);
     if (tool.startsWith('remote:') && !REMOTE_BUILDS) continue;
-    var deps = await resolveDependencies({ readFile: async (p: string) => read(p) }, preset.id, text, platform, getTool);
+    // Workspaces are self-contained: copy all their assets, even files that
+    // static dependency scanning cannot see (e.g. conditional includes).
+    var files: string[] = [];
+    var walk = (dir: string) => {
+      for (const entry of fs.readdirSync(path.join(presetsDir, dir), { withFileTypes: true })) {
+        const rel = path.posix.join(dir, entry.name);
+        if (entry.isDirectory()) walk(rel);
+        else if (entry.isFile() && rel !== preset.id) files.push(rel);
+      }
+    };
+    walk(workspace);
+    files.sort();
     templates.push({
       id: preset.id, name: preset.name, category: category || 'Examples', tool,
+      saveAs: path.posix.basename(preset.id),
       remote: tool.startsWith('remote:') || undefined,
-      files: deps.map(d => d.path), shared: [],
+      files, shared: [],
     });
-  }
-
-  // a file more than one template reads is a library: it resolves from the
-  // presets directory unless the user asks for a copy
-  var uses = new Map<string, number>();
-  for (var t of templates) for (var f of t.files) uses.set(f, (uses.get(f) || 0) + 1);
-  for (var t of templates) {
-    t.shared = t.files.filter(f => uses.get(f)! > 1);
-    t.files = t.files.filter(f => uses.get(f)! <= 1);
   }
   return templates;
 }
@@ -133,7 +148,7 @@ async function main() {
     if (EXTENSION_SKIP_FAMILIES.includes(family)) continue;
     if (EXTENSION_SKIP_PLATFORMS.includes(id)) continue;
     var dir = getBasePlatform(id);
-    if (!fs.existsSync(path.join(presetsDir, dir))) continue;
+    if (!fs.existsSync(presetsDir)) continue;
     try {
       await importPlatform(getRootBasePlatform(id));
       var cls = PLATFORMS[id] || PLATFORMS[dir] || PLATFORMS[getRootBasePlatform(id)];
@@ -144,8 +159,16 @@ async function main() {
       console.error(`presetindex: skipping ${id}: ${e && e.message || e}`);
       continue;
     }
-    index.platforms.push({ id, name, family, dir, romext: defaultROMExtension(plat), templates });
-    listing[dir] = fs.readdirSync(path.join(presetsDir, dir));
+    index.platforms.push({ id, name, family, dir: '', romext: defaultROMExtension(plat), templates });
+    const allExampleFiles: string[] = [];
+    for (const sub of fs.readdirSync(presetsDir, { withFileTypes: true })) {
+      if (sub.isDirectory() && !sub.name.startsWith('.')) {
+        for (const fn of fs.readdirSync(path.join(presetsDir, sub.name))) {
+          allExampleFiles.push(fn);
+        }
+      }
+    }
+    listing[dir] = allExampleFiles;
   }
   index.headers = headersFromPresets(listing);
   fs.writeFileSync(outFile, JSON.stringify(index));

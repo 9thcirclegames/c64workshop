@@ -378,6 +378,7 @@ export class WASIRunner {
     stderr : WASIFileDescriptor;
 
     fds: WASIFileDescriptor[] = [];
+    argv: string[] = [];
     exited = false;
     errno = -1;
     fs = new WASIMemoryFilesystem();
@@ -419,6 +420,7 @@ export class WASIRunner {
         this.#instance = await WebAssembly.instantiate(wasmModule, this.getImportObject());
     }
     setArgs(args: string[]) {
+        this.argv = args.slice();
         this.#args = args.map(arg => new TextEncoder().encode(arg + '\0'));
     }
     addPreopenDirectory(name: string) {

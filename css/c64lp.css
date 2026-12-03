@@ -1,0 +1,53 @@
+/* [c64lp] Wave 2B: C64 learning panels */
+.c64lp-panels { padding: 8px; font-size: 12px; overflow: auto; height: 100%; }
+.c64lp-head { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+.c64lp-title { font-weight: bold; }
+.c64lp-lang { margin-left: auto; }
+.c64lp-capwarn, .c64lp-warn { color: #b58900; margin: 2px 0; }
+.c64lp-section { border-top: 1px solid #444; margin-top: 8px; padding-top: 4px; }
+.c64lp-section-title { font-size: 12px; margin: 4px 0; color: #8ab4f8; }
+.c64lp-table { border-collapse: collapse; margin: 4px 0; }
+.c64lp-table td, .c64lp-table th { border: 1px solid #333; padding: 1px 6px; }
+.c64lp-screen { background: #2e2c9b; color: #706deb; padding: 4px; line-height: 1.0; font-size: 10px; }
+.c64lp-pc { color: #8ab4f8; }
+.c64lp-watchrow { display: flex; gap: 6px; margin: 4px 0; }
+.c64lp-input { width: 7em; }
+.c64lp-watchout { white-space: pre-wrap; }
+.c64lp-addr { color: #8ab4f8; text-decoration: none; }
+.c64lp-addr:hover { text-decoration: underline; }
+.c64lp-ovlabel { display: flex; gap: 4px; align-items: center; }
+.c64lp-screen { border-collapse: collapse; margin: 4px 0; border: 1px solid #555; background: transparent; }
+.c64lp-cell { font-family: monospace; font-size: 10px; line-height: 1.0; padding: 0 1px; cursor: pointer; }
+
+/* [c64lp] learning hints: one line per section, muted */
+.c64lp-hint { color: #888; font-style: italic; margin: 2px 0 4px; }
+.c64lp-intro { color: #666; margin: 2px 0 6px; }
+/* [c64lp] sidebar collapse (button #sidebar_collapse) */
+body.sidebar-collapsed #sidebar { display: none !important; }
+#sidebar_collapse .glyphicon { transition: transform 0.15s; }
+body.sidebar-collapsed #sidebar_collapse .glyphicon { transform: rotate(180deg); }
+/* [c64lp] raster frame bar */
+.c64lp-framebar { display: flex; flex-wrap: nowrap; width: 100%; height: 14px; margin: 4px 0; border: 1px solid #333; }
+.c64lp-fb-line { flex: 1 1 0; background: #222; }
+.c64lp-fb-line.c64lp-fb-irq { background: #ffd700; }
+.c64lp-fb-line.c64lp-fb-dma { background: #2a6; }
+.c64lp-fb-line.c64lp-fb-cur { background: #f44; outline: 1px solid #fff; }
+/* [c64lp] sprite previews + overlay button */
+.c64lp-spriteprev { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0; }
+.c64lp-spritewrap { text-align: center; }
+.c64lp-sprite { image-rendering: pixelated; border: 1px solid #444; }
+.c64lp-spritelab { font-size: 10px; color: #aaa; }
+.c64lp-screencanvas { image-rendering: pixelated; border: 1px solid #444; }
+.c64lp-ovbtn.active { background: #8ab4f8; color: #000; }
+.c64lp-hint { color: #9aa; font-size: 11px; margin-bottom: 4px; }
+/* [c64lp] unified look for all probe/sond views (stock 8bitworkshop probes + C64 panels) */
+.probeview { padding: 8px; font-size: 12px; overflow: auto; height: 100%; background: var(--panel-bg, #2b2b2b); }
+.probeview canvas { image-rendering: pixelated; }
+#c64lp_overlay_toggle.active { background: #8ab4f8; color: #000; }
+/* [c64lp] "Stato interno" sond panel: category tabs + raw debug text, styled
+   like the rest of the sond views */
+.c64lp-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+.c64lp-tab { background: #333; color: #ccc; border: 1px solid #444; border-radius: 3px; padding: 2px 8px; font-size: 11px; cursor: pointer; }
+.c64lp-tab:hover { background: #444; }
+.c64lp-tab.selected { background: #8ab4f8; color: #000; border-color: #8ab4f8; }
+.c64lp-debuginfo { margin: 0; padding: 6px; font-size: 11px; line-height: 1.35; white-space: pre-wrap; word-break: break-all; background: var(--panel-bg, #2b2b2b); color: #ddd; border: 1px solid #444; border-radius: 3px; max-height: 60vh; overflow: auto; }

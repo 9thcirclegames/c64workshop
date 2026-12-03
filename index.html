@@ -2,19 +2,21 @@
 <html lang="en">
 
 <head>
-<title>8bitworkshop IDE</title>
+<meta charset="utf-8">
+<title>C64 Workshop</title>
 <link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/svg+xml" href="gen/brand-favicon.svg">
 <meta name="googlebot" content="noindex" />
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="application-name" content="8bitworkshop">
-<meta name="apple-mobile-web-app-title" content="8bitworkshop">
-<meta name="theme-color" content="#ffffff">
-<meta name="msapplication-navbutton-color" content="#ffffff">
+<meta name="application-name" content="C64 Workshop">
+<meta name="apple-mobile-web-app-title" content="C64 Workshop">
+<meta name="theme-color" content="#171719">
+<meta name="msapplication-navbutton-color" content="#171719">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="msapplication-starturl" content="/latest/">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=yes">
-<link rel="apple-touch-icon" href="/images/icon.png">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="apple-touch-icon" href="gen/brand-apple-touch-icon.png">
 <style type="text/css" media="screen">
 body {
   overflow: hidden;
@@ -22,68 +24,58 @@ body {
 }
 </style>
 <link rel="stylesheet" href="css/ui.css">
+<link rel="stylesheet" href="css/c64lp.css"> <!-- [c64lp] -->
 
 </head>
 <body>
 
 <div id="controls_top" class="disable-select">
  <div id="controls_dynamic" style="visibility:hidden">
+  <div class="workspace-header">
+    <a class="ide-brand" href="https://9thcircle.it/" target="_blank" rel="noopener noreferrer">
+     <span class="ide-brand-mark" aria-hidden="true"></span>
+     <span class="ide-brand-text"><strong>C64 Workshop</strong><small>by 9th Circle Studio</small></span>
+   </a>
   <!-- main menu -->
   <span class="dropdown">
-    <a class="btn dropdown-toggle toolbarMenuButton" id="dropdownMenuButton" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" title="Menu">
+    <a class="btn dropdown-toggle toolbarMenuButton" id="dropdownMenuButton" role="button" tabindex="0" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" title="Menu" aria-label="Main menu">
       <span class="glyphicon glyphicon-menu-hamburger" aria-hidden="true"></span>
       <span class="caret"></span>
     </a>
     <ul class="dropdown-menu dropdown-menu-left" aria-labelledby="dropdownMenuButton" style="left:auto">
-      <li><a class="dropdown-item" href="javascript:void(0)" id="item_new_file">New Project...</a></li>
-      <li><a class="dropdown-item" href="javascript:void(0)" id="item_upload_file">Upload...</a></li>
-      <!--
-        <li><a class="dropdown-item" href="javascript:void(0)" id="item_open_directory">Open Local Directory...</a></li>
-      -->
+      <li><a class="dropdown-item" href="javascript:void(0)" id="item_new_workspace">New Workspace...</a></li>
+      <li><a class="dropdown-item" href="javascript:void(0)" id="item_open_workspace">Open Workspace...</a></li>
+      <li><a class="dropdown-item" href="javascript:void(0)" id="item_workspace_settings">Workspace Settings...</a></li>
+      <li><a class="dropdown-item" href="javascript:void(0)" id="item_duplicate_workspace">Duplicate Workspace...</a></li>
+      <li><a class="dropdown-item" href="javascript:void(0)" id="item_close_workspace">Close Workspace</a></li>
+      <li><a class="dropdown-item" href="javascript:void(0)" id="item_delete_workspace">Delete Workspace...</a></li>
       <hr>
       <li class="dropdown dropdown-submenu">
-        <a tabindex="-1" href="javascript:void(0)">File</a>
+        <a href="javascript:void(0)">File</a>
         <ul class="dropdown-menu">
-          <li><a class="dropdown-item" href="javascript:void(0)" id="item_reset_file">Revert to Original...</a></li>
+          <li><a class="dropdown-item" href="javascript:void(0)" id="item_new_file">New File...</a></li>
+          <li><a class="dropdown-item" href="javascript:void(0)" id="item_new_folder">New Folder...</a></li>
+          <li><a class="dropdown-item" href="javascript:void(0)" id="item_upload_file">Import Files...</a></li>
+          <li><a class="dropdown-item" href="javascript:void(0)" id="item_retry_saves">Retry Pending Saves</a></li>
+          <hr>
+          <li><a class="dropdown-item" href="javascript:void(0)" id="item_set_main_file">Set as Startup File</a></li>
           <li><a class="dropdown-item" href="javascript:void(0)" id="item_rename_file">Rename File...</a></li>
           <li><a class="dropdown-item" href="javascript:void(0)" id="item_delete_file">Delete File...</a></li>
           <hr>
-          <li><a class="dropdown-item" href="javascript:void(0)" id="item_addfile_include">Add Include File...</a></li>
-          <li><a class="dropdown-item" href="javascript:void(0)" id="item_addfile_link">Add Linked File...</a></li>
-          <hr>
-          <!--
-          <li><a class="dropdown-item" href="javascript:void(0)" id="item_switch_https" style="display:none">Switch to HTTPS...</a></li>
-          -->
-          <li><a class="dropdown-item" href="javascript:void(0)" id="item_request_persist">Request Local Storage Permissions</a></li>
+          <li><a class="dropdown-item" href="javascript:void(0)" id="item_export_files">Export Files...</a></li>
         </ul>
       </li>
       <li class="dropdown dropdown-submenu">
-        <a tabindex="-1" href="javascript:void(0)">Sync</a>
+        <a href="javascript:void(0)">Download</a>
         <ul class="dropdown-menu">
-          <li><a class="dropdown-item" href="javascript:void(0)" id="item_github_login">Sign in to GitHub...</a></li>
-          <li><a class="dropdown-item" href="javascript:void(0)" id="item_github_logout">Log out</a></li>
-          <hr>
-          <li><a class="dropdown-item" href="javascript:void(0)" id="item_github_import">Import Project from GitHub...</a></li>
-          <li><a class="dropdown-item" href="javascript:void(0)" id="item_github_pull">Pull Latest from Repository</a></li>
-          <hr>
-          <li><a class="dropdown-item" href="javascript:void(0)" id="item_github_publish">Publish Project on GitHub...</a></li>
-          <li><a class="dropdown-item" href="javascript:void(0)" id="item_github_push">Push Changes to Repository...</a></li>
-          <hr>
-          <li><a class="dropdown-item" href="javascript:void(0)" id="item_repo_delete">Delete Local Repository...</a></li>
+          <li><a class="dropdown-item" href="javascript:void(0)" id="item_download_file" title="Save the active source file to your computer">Active source file</a></li>
+          <li><a class="dropdown-item" href="javascript:void(0)" id="item_download_rom" title="Save the compiled C64 program">Compiled program (.prg/.bin)</a></li>
+          <li><a class="dropdown-item" href="javascript:void(0)" id="item_download_zip" title="Save the current workspace files as a ZIP">Workspace archive (.zip)</a></li>
+          <li><a class="dropdown-item" href="javascript:void(0)" id="item_download_sym" title="Save symbols for an external debugger">Debug symbols</a></li>
         </ul>
       </li>
       <li class="dropdown dropdown-submenu">
-        <a tabindex="-1" href="javascript:void(0)">Download</a>
-        <ul class="dropdown-menu">
-          <li><a class="dropdown-item" href="javascript:void(0)" id="item_download_file">Download Source File</a></li>
-          <li><a class="dropdown-item" href="javascript:void(0)" id="item_download_rom">Download ROM Image</a></li>
-          <li><a class="dropdown-item" href="javascript:void(0)" id="item_download_zip">Download Project as ZIP</a></li>
-          <li><a class="dropdown-item" href="javascript:void(0)" id="item_download_allzip">Download All Changes as ZIP</a></li>
-          <li><a class="dropdown-item" href="javascript:void(0)" id="item_download_sym">Download Debug Symbols</a></li>
-        </ul>
-      </li>
-      <li class="dropdown dropdown-submenu">
-        <a tabindex="-1" href="javascript:void(0)">Share</a>
+        <a href="javascript:void(0)">Share</a>
         <ul class="dropdown-menu">
           <li><a class="dropdown-item" href="javascript:void(0)" id="item_share_file">Share Playable Link...</a></li>
           <li><a class="dropdown-item" href="javascript:void(0)" id="item_record_video">Record Video...</a></li>
@@ -91,38 +83,26 @@ body {
         </ul>
       </li>
       <li class="dropdown dropdown-submenu">
-        <a tabindex="-1" href="javascript:void(0)">Tools</a>
+        <a href="javascript:void(0)">Tools</a>
         <ul class="dropdown-menu">
           <li><a class="dropdown-item" target="_8bws_tools" href="https://8bitworkshop.com/dithertron/">Dithertron Image Converter</a></li>
           <li><a class="dropdown-item" target="_8bws_tools" href="https://8bitworkshop.com/musicotron/">Musicotron Music Converter</a></li>
           <li><a class="dropdown-item" target="_8bws_tools" href="https://8bitworkshop.com/bitmapfontgenerator/">Bitmap Font Generator</a></li>
           <li><a class="dropdown-item" target="_8bws_tools" href="http://tomeko.net/online_tools/file_to_hex.php?lang=en">Binary File to Hex Converter</a></li>
-          <li class="dropdown dropdown-submenu">
-             <a tabindex="-1" href="javascript:void(0)">Atari 2600</a>
-             <ul class="dropdown-menu">
-              <li><a class="dropdown-item" target="_8bws_tools" href="https://alienbill.com/2600/playerpalnext.html">playerpal 2600</a></li>
-              <li><a class="dropdown-item" target="_8bws_tools" href="https://alienbill.com/2600/playfieldpal.html">playfieldpal 2600</a></li>
-             </ul>
-          </li>
         </ul>
       </li>
       <hr>
       <li><a class="dropdown-item" href="javascript:void(0)" id="item_settings">Settings</a></li>
       <li class="dropdown dropdown-submenu">
-        <a tabindex="-1" href="javascript:void(0)">Help</a>
+        <a href="javascript:void(0)">Help</a>
         <ul class="dropdown-menu" id="help_menu">
           <li><a class="dropdown-item" href="javascript:void(0)" id="item_tool_versions">Toolchain Info</a></li>
         </ul>
       </li>
       <li class="dropdown dropdown-submenu">
-        <a tabindex="-1" href="javascript:void(0)">About</a>
+        <a href="javascript:void(0)">About</a>
         <ul class="dropdown-menu">
-          <li><a class="dropdown-item" target="_8bws_help" href="https://8bitworkshop.com/">Website</a></li>
-          <li><a class="dropdown-item" target="_8bws_help" href="https://oldbytes.space/@8bitworkshop">Mastodon</a></li>
-          <li><a class="dropdown-item" target="_8bws_help" href="https://8bitworkshop.com/docs/blog.html">Latest News</a></li>
-          <li><a class="dropdown-item" target="_8bws_help" href="https://github.com/8bitworkshop/8bitworkshop/issues/new">Report an Issue</a></li>
-          <li><a class="dropdown-item" target="_8bws_help" href="https://marketplace.visualstudio.com/items?itemName=8bitworkshop.8bitworkshop">Visual Studio Code Extension</a></li>
-          <li><a class="dropdown-item" href="/v3.12.1">Switch to old version (v3.12.1)</a></li>
+          <li><a class="dropdown-item" target="_blank" rel="noopener noreferrer" href="https://github.com/8bitworkshop/8bitworkshop">Upstream: 8bitworkshop</a></li>
           <li role="separator" class="divider"></li>
           <li><a class="dropdown-item disabled" href="javascript:void(0)" id="item_app_version" style="display:none"></a></li>
         </ul>
@@ -135,190 +115,138 @@ body {
 
   <!-- PLATFORMS menu -->
   <span class="dropdown">
-    <a class="btn dropdown-toggle toolbarMenuButton" id="platformsMenuButton" style="min-width:90px" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+    <a class="btn dropdown-toggle toolbarMenuButton" id="platformsMenuButton" role="button" tabindex="0" style="min-width:90px" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
       <span class="platform_name">PLATFORMS</span> <span class="caret"></span>
     </a>
     <ul class="dropdown-menu dropdown-menu-right" aria-labelledby="platformsMenuButton">
-          <li class="dropdown dropdown-submenu">
-             <a tabindex="-1" href="javascript:void(0)">Game Consoles</a>
-             <ul class="dropdown-menu">
-               <li><a class="dropdown-item" href="?platform=vcs">Atari 2600</a></li>
-               <li><a class="dropdown-item" href="?platform=nes">NES</a></li>
-               <hr>
-               <li><a class="dropdown-item" href="?platform=astrocade">Bally Astrocade</a></li>
-               <li><a class="dropdown-item" href="?platform=coleco">ColecoVision</a></li>
-               <li><a class="dropdown-item" href="?platform=sms-sg1000-libcv">Sega SG-1000</a></li>
-               <li><a class="dropdown-item" href="?platform=sms-sms-libcv">Sega Master System</a></li>
-               <li><a class="dropdown-item" href="?platform=sms-gg-libcv">Sega Game Gear</a></li>
-               <li><a class="dropdown-item" href="?platform=atari8-5200">Atari 5200</a></li>
-               <li><a class="dropdown-item" href="?platform=atari7800">Atari 7800</a></li>
-               <li><a class="dropdown-item" href="?platform=gb">Game Boy</a></li>
-               <li><a class="dropdown-item" href="?platform=gb.color">Game Boy Color</a></li>
-               <li><a class="dropdown-item" href="?platform=pce">PC Engine</a></li>
-               <!--
-               <li><a class="dropdown-item" href="?platform=vectrex">Vectrex</a></li>
-               -->
-             </ul>
-          </li>
-          <li class="dropdown dropdown-submenu">
-             <a tabindex="-1" href="javascript:void(0)">Computers</a>
-             <ul class="dropdown-menu">
-               <li><a class="dropdown-item" href="?platform=c64">Commodore 64</a></li>
-               <li><a class="dropdown-item" href="?platform=atari8-800">Atari 800</a></li>
-               <li><a class="dropdown-item" href="?platform=msx">MSX (BIOS)</a></li>
-               <li><a class="dropdown-item" href="?platform=msx-libcv">MSX (libCV)</a></li>
-               <li><a class="dropdown-item" href="?platform=apple2">Apple ][+</a></li>
-               <li><a class="dropdown-item" href="?platform=zx">ZX Spectrum</a></li>
-               <li><a class="dropdown-item" href="?platform=cpc.6128">Amstrad CPC6128</a></li>
-               <li><a class="dropdown-item" href="?platform=vic20">VIC-20</a></li>
-               <li><a class="dropdown-item" href="?platform=coco">Tandy Color Computer</a></li>
-              </ul>
-          </li>
-          <li class="dropdown dropdown-submenu">
-             <a tabindex="-1" href="javascript:void(0)">Arcade Systems</a>
-             <ul class="dropdown-menu">
-               <li><a class="dropdown-item" href="?platform=vicdual">VIC Dual</a></li>
-               <li><a class="dropdown-item" href="?platform=mw8080bw">Midway 8080</a></li>
-               <li><a class="dropdown-item" href="?platform=galaxian-scramble">Galaxian/Scramble</a></li>
-               <li><a class="dropdown-item" href="?platform=vector-z80color">Atari Color Vector (Z80)</a></li>
-               <li><a class="dropdown-item" href="?platform=vector-ataricolor">Atari Color Vector (6502)</a></li>
-               <li><a class="dropdown-item" href="?platform=williams-z80">Williams (Z80)</a></li>
-               <li><a class="dropdown-item" href="?platform=sound_williams-z80">Williams Sound (Z80)</a></li>
-               <hr>
-               <li><a class="dropdown-item" href="?platform=williams">Williams (6809)</a></li>
-               <li><a class="dropdown-item" href="?platform=pacman">Pac-Man</a></li>
-             </ul>
-          </li>
-          <li class="dropdown dropdown-submenu">
-             <a tabindex="-1" href="javascript:void(0)">Hardware</a>
-             <ul class="dropdown-menu">
-               <li><a class="dropdown-item" href="?platform=verilog">Verilog</a></li>
-               <li><a class="dropdown-item" href="?platform=verilog-vga">Verilog (VGA @ 25 Mhz)</a></li>
-             </ul>
-          </li>
-         <li class="dropdown dropdown-submenu">
-          <a tabindex="-1" href="javascript:void(0)">Interpreters</a>
-          <ul class="dropdown-menu">
-            <li><a class="dropdown-item" href="?platform=basic">BASIC</a></li>
-            <li><a class="dropdown-item" href="?platform=zmachine">Z-Machine</a></li>
-          </ul>
-        </li>
-        <li class="dropdown dropdown-submenu">
-          <a tabindex="-1" href="javascript:void(0)">MAME/Other</a>
-          <ul class="dropdown-menu">
-            <li><a class="dropdown-item" href="?platform=atari8-800.xlmame">Atari 800XL (MAME)</a></li>
-            <li><a class="dropdown-item" href="?platform=atari8-5200.mame">Atari 5200 (MAME)</a></li>
-            <hr>
-            <li><a class="dropdown-item" href="?platform=vcs.stellerator">Atari 2600 (Stellerator)</a></li>
-            <li><a class="dropdown-item" href="?platform=coleco.mame">ColecoVision (MAME)</a></li>
-            <li><a class="dropdown-item" href="?platform=nes.mame">NES (MAME)</a></li>
-            <hr>
-            <li><a class="dropdown-item" href="?platform=x86">x86 (FreeDOS)</a></li>
-          </ul>
-       </li>
+      <li><a class="dropdown-item" href="?platform=c64" title="Fast cycle-stepped C64 emulator (Chips WASM) with full hardware probes and time-travel debugging">Commodore 64 (Chips)</a></li>
+      <li><a class="dropdown-item" href="?platform=c64.vc64" title="Full-fidelity Commodore 64 + 1541 emulator (VirtualC64Web WASM)">Commodore 64 (VirtualC64)</a></li>
     </ul>
   </span>
 
-  <!-- project selector -->
+  <!-- workspace selector -->
   <span id="repo_name" class="hidden-sm" style="color:#eee; font-size: small"></span>
-  <select id="preset_select" name="" title="Project Select" style="visibility:hidden;height:2.3em">
+  <select id="preset_select" name="" title="Select Workspace" aria-label="Select workspace" style="visibility:hidden;height:2.3em">
   </select>
   <span class="dropdown hidden-md hidden-sm hidden-xs" id="preset_filter_menu">
-    <a class="btn dropdown-toggle toolbarMenuButton" id="presetFilterButton" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" title="Filter Projects">
+    <a class="btn dropdown-toggle toolbarMenuButton" id="presetFilterButton" role="button" tabindex="0" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" title="Filter Workspaces" aria-label="Filter workspaces">
       <span class="glyphicon glyphicon-filter" aria-hidden="true"></span>
       <span class="caret"></span>
     </a>
     <ul class="dropdown-menu dropdown-menu-left" aria-labelledby="presetFilterButton" id="presetFilterList"></ul>
   </span>
 
-  <img id="compile_spinner" src="images/spinner.gif">
-
-  <span id="toolbar"></span>
-
-  <span class="btn_group view_group hidden-sm hidden-xs" id="speed_bar" style="display:none">
-    <button id="dbg_slowest" class="btn" title="Slowest"><span class="glyphicon glyphicon-fast-backward" aria-hidden="true"></span></button>
-    <button id="dbg_slower" class="btn" title="Slower"><span class="glyphicon glyphicon-backward" aria-hidden="true"></span></button>
-    <span class="label"><span id="fps_label">60.00</span> fps</span>
-    <button id="dbg_faster" class="btn" title="Faster"><span class="glyphicon glyphicon-forward" aria-hidden="true"></span></button>
-    <button id="dbg_fastest" class="btn" title="Faster"><span class="glyphicon glyphicon-fast-forward" aria-hidden="true"></span></button>
-  </span>
-
-  <span id="verilog_bar" style="display:none">
-    <span class="label"><span id="settle_label"></span> evals/clk</span>
-  </span>
-
-  <span style="margin:auto"></span>
-
-  <!-- 8bitworkshop logo -->
-  <span class="logo-gradient hidden-md hidden-sm" onclick="window.open('https://8bitworkshop.com/','_8bitws');">8bitworkshop</span>
+  <span class="header-spacer"></span>
 
   <!-- BOOKS menu -->
   <span class="dropdown hidden-sm hidden-xs" id="books-menu">
-    <a class="btn dropdown-toggle toolbarMenuButton" id="booksMenuButton" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+    <a class="btn dropdown-toggle toolbarMenuButton" id="booksMenuButton" role="button" tabindex="0" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
       <span class="glyphicon glyphicon-book" aria-hidden="true"></span>
       Books <span class="caret"></span>
     </a>
     <ul class="dropdown-menu dropdown-menu-right" aria-labelledby="booksMenuButton" id="booksMenuList">
     </ul>
   </span>
+  </div><!-- workspace-header -->
+
+  <div class="workspace-subheader" aria-label="IDE tools">
+   <span class="subheader-label">Tools</span>
+   <div id="tools_bar" class="tools-bar" role="toolbar" aria-label="Analysis and editing tools"></div>
+  </div><!-- workspace-subheader -->
  </div><!-- controls_dynamic -->
 </div><!-- controls_top -->
 
-<div id="notebook">
+<div id="notebook" role="main">
   <!-- shown only on small screens (see ide/layout.ts); switches the panes below -->
   <div id="mobiletabs" class="disable-select">
-    <button type="button" class="mobiletab" data-tab="sidebar">Sidebar</button>
+    <button type="button" class="mobiletab" data-tab="sidebar">Explorer</button>
     <button type="button" class="mobiletab" data-tab="editor">Workspace</button>
     <button type="button" class="mobiletab active" data-tab="emulator">Emulator</button>
   </div>
-  <div id="sidebar">
-    <ul id="windowMenuList">
-    </ul>
+  <div id="sidebar" aria-label="Workspace explorer">
+    <div class="sidebar-header">
+      <span>Explorer</span>
+      <span class="sidebar-actions">
+        <button type="button" class="sidebar-browse" id="sidebar_new_file" title="New file..." aria-label="New file">
+          <span class="glyphicon icon-file-plus" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="sidebar-browse" id="sidebar_new_folder" title="New folder..." aria-label="New folder">
+          <span class="glyphicon icon-folder-plus" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="sidebar-browse" id="sidebar_upload_file" title="Import files into workspace..." aria-label="Import files">
+          <span class="glyphicon icon-upload" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="sidebar-browse" id="sidebar_workspace_settings" title="Workspace settings (c64workspace.json)" aria-label="Workspace settings">
+          <span class="glyphicon icon-settings" aria-hidden="true"></span>
+        </button>
+        <!-- [c64lp] collapse/expand the file explorer -->
+        <button type="button" class="sidebar-browse" id="sidebar_collapse" title="Collapse / expand the Explorer" aria-label="Collapse explorer" aria-pressed="false">
+          <span class="glyphicon glyphicon-chevron-left" aria-hidden="true"></span>
+        </button>
+      </span>
+    </div>
+    <div id="explorerTree" class="explorer-container"></div>
   </div>
   <div id="workspace">
+    <div id="workspace_main"></div>
+    <div id="workspace_bottom"></div>
   </div>
   <div class="emulator disable-select" id="emulator">
-    <!-- replay slider -->
-    <div id="replaydiv" class="replaydiv" style="display:none;color:#ccc;text-align:left">
-     <div style="display:grid; grid-template-columns: 3em 3em auto 1em 3em; grid-gap: 1em">
-      <!-- first row -->
-      <button id="replay_back" class="btn" title="Back one frame"><span class="glyphicon glyphicon-backward" aria-hidden="true"></span></button>
-      <div>
-        Frame<br>
-        <span id="replay_frame" style="width:3em">-</span>
+    <div class="emulator-runtime-bar" id="emulator_runtime_bar" aria-label="Emulator and debugging controls">
+      <span id="toolbar"></span>
+
+      <span class="btn_group view_group hidden-sm hidden-xs" id="speed_bar" style="display:none">
+        <button id="dbg_slowest" class="btn" title="Slowest"><span class="glyphicon glyphicon-fast-backward" aria-hidden="true"></span></button>
+        <button id="dbg_slower" class="btn" title="Slower"><span class="glyphicon glyphicon-backward" aria-hidden="true"></span></button>
+        <span class="label"><span id="fps_label">60.00</span> fps</span>
+        <button id="dbg_faster" class="btn" title="Faster"><span class="glyphicon glyphicon-forward" aria-hidden="true"></span></button>
+        <button id="dbg_fastest" class="btn" title="Faster"><span class="glyphicon glyphicon-fast-forward" aria-hidden="true"></span></button>
+      </span>
+
+      <span id="verilog_bar" style="display:none">
+        <span class="label"><span id="settle_label"></span> evals/clk</span>
+      </span>
+
+      <img id="compile_spinner" src="images/spinner.gif" alt="Compiling">
+    </div>
+    <div class="emulator-stage">
+      <!-- replay slider -->
+      <div id="replaydiv" class="replaydiv" style="display:none;color:#ccc;text-align:left">
+       <div style="display:grid; grid-template-columns: 3em 3em auto 1em 3em; grid-gap: 1em">
+        <!-- first row -->
+        <button id="replay_back" class="btn" title="Back one frame"><span class="glyphicon glyphicon-backward" aria-hidden="true"></span></button>
+        <div>
+          Frame<br>
+          <span id="replay_frame" style="width:3em">-</span>
+        </div>
+        <input type="range" min="0" max="0" value="0" class="slider" id="replayslider">
+        <div>&nbsp;</div>
+        <button id="replay_fwd" class="btn" title="Ahead one frame"><span class="glyphicon glyphicon-forward" aria-hidden="true"></span></button>
+        <!-- second row -->
+        <button id="clock_back" class="btn" title="Back one step"><span class="glyphicon glyphicon-backward" aria-hidden="true"></span></button>
+        <div>
+          Step<br>
+          <span id="replay_clock" style="width:3em">-</span>
+        </div>
+        <input type="range" min="0" max="0" value="0" class="slider" id="clockslider">
+        <div>&nbsp;</div>
+        <button id="clock_fwd" class="btn" title="Forward one step"><span class="glyphicon glyphicon-forward" aria-hidden="true"></span></button>
+       </div>
       </div>
-      <input type="range" min="0" max="0" value="0" class="slider" id="replayslider">
-      <div>&nbsp;</div>
-      <button id="replay_fwd" class="btn" title="Ahead one frame"><span class="glyphicon glyphicon-forward" aria-hidden="true"></span></button>
-      <!-- second row -->
-      <button id="clock_back" class="btn" title="Back one step"><span class="glyphicon glyphicon-backward" aria-hidden="true"></span></button>
-      <div>
-        Step<br>
-        <span id="replay_clock" style="width:3em">-</span>
+      <!-- emulator video -->
+      <div id="emuscreen">
       </div>
-      <input type="range" min="0" max="0" value="0" class="slider" id="clockslider">
-      <div>&nbsp;</div>
-      <button id="clock_fwd" class="btn" title="Forward one step"><span class="glyphicon glyphicon-forward" aria-hidden="true"></span></button>
-     </div>
+      <!-- control instructions: src/common/controls.ts -->
+      <div id="emuaudiohint" class="text-center small audio-hint" style="display:none">Click screen to use controls and unmute audio</div>
+      <div id="emucontrols" class="text-center small control-insns" style="display:none"></div>
+      <!-- -->
+      <div id="emuoverlay" class="emuoverlay" style="display:none">
+      </div>
+      <!-- [c64lp] no mem_info blob under the emulator screen: internal state
+           lives in the Sonde menu ("Stato interno", #c64state) -->
     </div>
-    <!-- emulator video -->
-    <div id="emuscreen">
-    </div>
-    <!-- for Javatari only -->
-    <div id="javatari-div" style="float:center;margin:10px;display:none">
-      <div id="javatari-screen" style="margin: 0 auto; box-shadow: 2px 2px 10px rgb(60, 60, 60);"></div>
-      <div id="javatari-console-panel" style="margin: 0 auto; box-shadow: 2px 2px 10px rgb(60, 60, 60);"></div>
-    </div>
-    <!-- control instructions: src/common/controls.ts -->
-    <div id="emuaudiohint" class="text-center small audio-hint" style="display:none">Click screen to use controls and unmute audio</div>
-    <div id="emucontrols" class="text-center small control-insns" style="display:none"></div>
-    <!-- -->
-    <div id="emuoverlay" class="emuoverlay" style="display:none">
-    </div>
-  </div>
-  <div id="mem_info" class="mem_info" style="display:none">
-    <div><button type="button" class="close" onclick="$('.mem_info').hide()" aria-hidden="true">&times;</button></div>
-    <div id="mem_info_msg" class="mem_info_msg"></div>
+    <div id="artifacts_dock" class="emulator-artifacts-dock"></div>
+    <div id="right_pane_docs" class="right-pane-docs" style="display:none" aria-label="Documentation and C64 reference"></div>
   </div>
   <div id="error_alert" class="alert alert-danger alert-dismissable" style="position:absolute;right:0;top:0;display:none">
     <button type="button" class="close" onclick="$('.alert').hide()" aria-hidden="true">&times;</button>
@@ -471,14 +399,11 @@ body {
 <script src="jquery/jquery.min.js"></script>
 
 <link rel="stylesheet" href="bootstrap/css/bootstrap.min.css">
+<link rel="stylesheet" href="gen/theme.css">
 <script src="bootstrap/js/bootstrap.min.js"></script>
 <script src="bootstrap/js/bootbox.all.min.js"></script>
 <link rel="stylesheet" href="lib/bootstrap-tourist.css">
 
-<script src="tss/js/tss/PsgDeviceChannel.js"></script>
-<script src="tss/js/tss/MasterChannel.js"></script>
-<script src="tss/js/tss/AudioLooper.js"></script>
-<script src="tss/js/Log.js"></script>
 
 <!-- main IDE module -->
 <script src="gen/ui.js" type="module"></script>

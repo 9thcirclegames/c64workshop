@@ -30,18 +30,26 @@ export class ProjectSource implements SearchSource {
   kind: SymbolSourceKind = 'project';
   private index: SymbolIndex;
   private rebuilt: boolean = false;
+  private fileRecords: Map<string, SymbolRecord[]> = new Map();
+  private readyPromise: Promise<void> | null = null;
 
   constructor() {
     this.index = new SymbolIndex([]);
   }
 
   async ready() {
-    await this.index.init();
-    // Lazily index the current project files on first query.
-    if (!this.rebuilt) {
-      this.rebuilt = true;
-      await this.rebuild();
-    }
+    if (!this.readyPromise) this.readyPromise = this.initialize();
+    await this.readyPromise;
+  }
+
+  private async initialize() {
+    const index = this.index;
+    await index.init();
+    if (index !== this.index) return;
+    if (!this.rebuilt) this.collectProjectFiles();
+    this.rebuilt = true;
+    index.clear();
+    for (const records of this.fileRecords.values()) index.pushRecords(records);
   }
 
   query(needle: string, limit: number): SearchHit[] {
@@ -104,8 +112,23 @@ export class ProjectSource implements SearchSource {
   }
 
   async onFileChanged(path: string, data: Uint8Array | string) {
+    if (!this.rebuilt) {
+      this.collectProjectFiles();
+      this.rebuilt = true;
+    }
     const records = this.extractSymbolsFromFile(path, data, 'project');
-    this.index.pushRecords(records);
+    this.fileRecords.set(path, records);
+    this.reindex();
+  }
+
+  onFileRemoved(path: string) {
+    this.fileRecords.delete(path);
+    this.reindex();
+  }
+
+  private reindex() {
+    this.index.clear();
+    for (const records of this.fileRecords.values()) this.index.pushRecords(records);
   }
 
   private extractSymbolsFromFile(path: string, data: Uint8Array | string, source: SymbolSourceKind): SymbolRecord[] {
@@ -114,17 +137,30 @@ export class ProjectSource implements SearchSource {
     return extractSymbols(data, path, editorStyle, source);
   }
 
-  private detectEditorStyle(path: string): string {
+  detectEditorStyle(path: string): string {
     const ext = path.split('.').pop()?.toLowerCase();
     switch (ext) {
       case 'c':
       case 'h':
+      case 'cc':
+      case 'cpp':
+      case 'hpp':
+      case 'sdcc':
+      case 'o64':
         return 'text/x-csrc';
       case 'rs':
         return 'rust';
       case 'asm':
       case 'a65':
+      case 's':
+      case 'ca65':
+      case 'dasm':
+      case 'acme':
+      case 'xa':
+      case 'tass':
+      case '64tass':
       case 'inc':
+      case 'mac':
         return '6502';
       case 'v':
         return 'verilog';
@@ -148,21 +184,53 @@ export class ProjectSource implements SearchSource {
     }
   }
 
-  async rebuild() {
-    this.index.clear();
-    await this.index.init();
-
+  private collectProjectFiles() {
+    this.fileRecords.clear();
     const project = getProject();
     if (!project) return;
 
-    const records: SymbolRecord[] = [];
     project.iterateFiles((path, data) => {
       if (typeof data !== 'string') return;
       const editorStyle = this.detectEditorStyle(path);
       const fileRecords = extractSymbols(data, path, editorStyle, 'project');
-      records.push(...fileRecords);
+      this.fileRecords.set(path, fileRecords);
     });
+  }
 
-    this.index.pushRecords(records);
+  getSymbols(): SymbolRecord[] {
+    if (!this.rebuilt || this.fileRecords.size === 0) {
+      this.collectProjectFiles();
+      this.rebuilt = true;
+    }
+    const all: SymbolRecord[] = [];
+    for (const list of this.fileRecords.values()) {
+      all.push(...list);
+    }
+    return all;
+  }
+
+  getFileNames(): string[] {
+    const names: string[] = [];
+    const project = getProject();
+    if (!project) return names;
+    project.iterateFiles((path, data) => {
+      if (typeof data === 'string') names.push(path);
+    });
+    return names;
+  }
+
+  invalidate() {
+    this.rebuilt = false;
+    this.fileRecords.clear();
+    this.index = new SymbolIndex([]);
+    this.readyPromise = null;
+  }
+
+  async rebuild() {
+    this.collectProjectFiles();
+    this.rebuilt = true;
+    this.index.clear();
+    for (const records of this.fileRecords.values()) this.index.pushRecords(records);
+    await this.ready();
   }
 }

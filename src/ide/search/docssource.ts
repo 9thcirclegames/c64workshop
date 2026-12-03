@@ -126,6 +126,11 @@ export class DocsSource implements SearchSource {
   kind: SymbolSourceKind = 'docs';
   private index: SymbolIndex | null = null;
   private readyPromise: Promise<void> | null = null;
+  private customTopics?: DocTopic[];
+
+  constructor(customTopics?: DocTopic[]) {
+    this.customTopics = customTopics;
+  }
 
   async ready() {
     if (this.readyPromise) return this.readyPromise;
@@ -134,7 +139,7 @@ export class DocsSource implements SearchSource {
   }
 
   private async load() {
-    const topics = docsProvider() || [];
+    const topics = this.customTopics || docsProvider() || [];
     if (topics.length === 0) return;
     const records: SymbolRecord[] = [];
     for (const topic of topics) {

@@ -1,0 +1,30 @@
+{
+  "name": "Scrolling (Double Buffer)",
+  "category": "Tutorials: C",
+  "language": "c",
+  "main": "scroll2.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "SCROLLING DOUBLE",
+    "id": "64",
+    "prgName": "SCROLL2",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "scroll2",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

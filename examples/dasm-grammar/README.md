@@ -1,0 +1,1 @@
+The original kitchensink.dasm is a DASM grammar and formatter stress fixture, not a functional demo. Its included text and binary fixtures are preserved alongside it. main.dasm is a minimal runnable starter for this workspace.

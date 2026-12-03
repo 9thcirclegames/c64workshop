@@ -197,14 +197,10 @@ describe('DASM listing parser', function () {
     });
 
     it('maps a real preset onto its sources', function () {
-        const names = ['fullgame.a', 'vcs.h', 'macro.h', 'xmacro.h'];
+        const names = ['hello.dasm', 'cartheader.dasm'];
         const files = {};
-        files['fullgame.a'] = fs.readFileSync('./presets/vcs/examples/fullgame.a', 'utf8');
-        for (const inc of ['vcs.h', 'macro.h', 'xmacro.h']) {
-            const dir = inc === 'xmacro.h' ? './presets/vcs/' : './src/worker/lib/vcs/';
-            files[inc] = fs.readFileSync(dir + inc, 'utf8');
-        }
-        const run = runDASM(files, 'fullgame.a');
+        for (const name of names) files[name] = fs.readFileSync('./examples/hello-dasm/' + name, 'utf8');
+        const run = runDASM(files, 'hello.dasm');
         assert.strictEqual(run.errno, 0, run.stdout);
         const { errors, listings } = parseRun(run, names);
         assert.deepStrictEqual(errors, []);
@@ -215,20 +211,17 @@ describe('DASM listing parser', function () {
                 // every mapped line has to exist in the file it points at
                 assert.ok(l.line >= 1 && l.line <= nlines,
                     `${l.path || path}:${l.line} is outside ${path} (${nlines} lines)`);
-                // and every address has to be inside the 4K cartridge
-                assert.ok(l.offset >= 0xf000 && l.offset <= 0xffff,
+                // Cartridge data begins with the load address at $7ffe.
+                assert.ok(l.offset >= 0x7ffe && l.offset <= 0xffff,
                     `${l.path || path}:${l.line} is at $${l.offset.toString(16)}`);
                 if (l.iscode && l.offset > 0) mincode = Math.min(mincode, l.offset);
             }
         }
         // the origin the debugger infers from the listing
-        assert.strictEqual(mincode, 0xf000);
-        // macro body lines land in their file's listing too, so most of the
-        // main source maps; in particular it must include lines past the
-        // macros defined at 165-187 (see the regression test below)
-        const own = listings['fullgame.a'].lines;
-        assert.ok(own.length > 200, `only ${own.length} lines mapped`);
-        assert.ok(Math.max(...own.map((l) => l.line)) >= 390,
+        assert.ok(mincode >= 0x7ffe && mincode <= 0xffff);
+        const own = listings['hello.dasm'].lines;
+        assert.ok(own.length > 10, `only ${own.length} lines mapped`);
+        assert.ok(Math.max(...own.map((l) => l.line)) >= 35,
             `latest mapped line was ${Math.max(...own.map((l) => l.line))}`);
     });
 

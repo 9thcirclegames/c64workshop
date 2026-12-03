@@ -3,15 +3,15 @@
 
 import * as localforage from "localforage";
 import { BaseDebugPlatform, DebugEvalCondition, DebugSymbols, EmuState, isDebuggable, Platform, Preset } from "../common/baseplatform";
-import { EmuHalt, PLATFORMS, setHaltHandler } from "../common/emu";
+import { EmuHalt, installPageFocusHandlers, PLATFORMS, setHaltHandler } from "../common/emu";
 import { BOOKS, bookFor, firstVisitDemo } from "../common/books";
 import { PLATFORM_CONTROLS } from "../common/controls";
 import { isAudioBlocked, isAudioMuted, onAudioMuteChange, onAudioStateChange, setAudioMuted } from "../common/audio";
 import { installHDLHost } from "./hdlhost";
 import { StateRecorderImpl } from "../common/recorder";
 import {
-  arrayCompare, byteArrayToUTF8, bytesToFileData, decodeQueryString, getBasePlatform, getCookie, getFilenameForPath, getFilenamePrefix,
-  getRootBasePlatform, getWithBinary, hex, highlightDifferences, isProbablyBinary, isProductionHost, loadScript, parseBool, stringToByteArray
+  arrayCompare, byteArrayToString, byteArrayToUTF8, bytesToFileData, decodeQueryString, escapeHTML, getBasePlatform, getCookie, getFilenameForPath, getFilenamePrefix,
+  getRootBasePlatform, getWithBinary, hex, isProbablyBinary, isProductionHost, loadScript, parseBool, stringToByteArray
 } from "../common/util";
 import { getSkeletonName, getPlatformToolHelpURL, getToolMeta, getToolVersionLabel, TOOL_META } from "../common/toolmeta";
 import { getAppVersionLabel } from "../common/version";
@@ -22,29 +22,67 @@ import { sourceLineStartPCs } from "../common/projectcore";
 import { reportErrorToServer, reportInternalError } from "./errorreport";
 import { importPlatform } from "../platform/_index";
 import { alertError, alertInfo, fatalError, setWaitDialog } from "./dialogs";
-import { openSettings, loadSettings } from "./settings";
+import {
+  loadSettings,
+  onSettingsApplied,
+  openSettings,
+  toggleAsmGutterSetting,
+  toggleLineNumbersSetting,
+  toVC64RuntimeConfig,
+} from "./settings";
 import { getPersistStatusMessage, getQuotaExceededMessage, requestPersistentStorage } from "./storage";
-import { CodeProject, createNewPersistentStore, LocalForageFilesystem, OverlayFilesystem, ProjectFilesystem, WebPresetsFileSystem } from "./project";
+import { CodeProject, createNewPersistentStore, getExamplesWorkspacePrefix, LocalForageFilesystem, NullFilesystem, OverlayFilesystem, ProjectFilesystem, WebPresetsFileSystem } from "./project";
 import { getRepos, parseGithubURL } from "./services";
-import { getPresetFilters, getPresetFilterLabel, resolvePresetFilter, PresetFilter, PRESET_FILTER_ALL, PRESET_FILTER_LOCAL_FILES, PRESET_FILTER_REPOSITORIES } from "./presetfilter";
-import { _downloadAllFilesZipFile, _downloadCassetteFile, _downloadProjectZipFile, _downloadROMImage, _downloadSourceFile, _downloadSymFile, _getCassetteFunction, _recordVideo, _shareEmbedLink } from "./shareexport";
+import { getPresetFilters, getPresetFilterLabel, getWorkspaceCategoryFilters, resolvePresetFilter, PresetFilter, PRESET_FILTER_ALL, PRESET_FILTER_LOCAL_FILES, PRESET_FILTER_REPOSITORIES } from "./presetfilter";
+import { _downloadCassetteFile, _downloadProjectZipFile, _downloadROMImage, _downloadSourceFile, _downloadSymFile, _getCassetteFunction, _recordVideo, _shareEmbedLink } from "./shareexport";
 import { _importProjectFromGithub, _loginToGithub, _logoutOfGithub, _publishProjectToGithub, _pullProjectFromGithub, _pushProjectToGithub, _removeRepository, importProjectFromGithub } from "./sync";
 import { Toolbar } from "./toolbar";
-import { Shortcut, initShortcutBar, setGlobalShortcutsFn, setViewShortcutsFn, setBarVisible, refreshShortcutBar } from "./shortcutbar";
+import { createUiIcon, renderGlyphIcons, UiIconName } from "./icons";
+import { viewTip } from "./viewtips";
+import { createProjectBrowser, ProjectBrowserFile } from "./projectbrowser";
+import { createProjectExplorer, ExplorerEntry, syncExplorerActiveItem } from "./explorer";
+import { archivePath } from "./projectfiles";
+import { WorkspaceSummary, parseWorkspaceId } from "../common/workspaceapi";
+import { DEFAULT_USER_WORKSPACE_CATEGORY, inferWorkspaceLanguage, parseWorkspaceConfig } from "../common/pipeline/workspaceconfig";
+import { getStarterSourceForToolchain } from "../common/pipeline/workspacetemplates";
+import {
+  ServerWorkspaceFilesystem,
+  createServerWorkspace,
+  deleteServerWorkspace,
+  fetchWorkspaceList,
+  fetchWorkspaceSnapshot,
+} from "./workspaceclient";
+import {
+  createNewFileForm,
+  createNewFolderForm,
+  createOpenWorkspaceBrowser,
+  createWorkspaceSettingsForm,
+} from "./workspacedialogs";
+import { formatKey, Shortcut, initShortcutBar, setGlobalShortcutsFn, setViewShortcutsFn, setBarVisible, refreshShortcutBar } from "./shortcutbar";
 import { openSearchDialog } from "./search/searchview";
 import { resolveDebuggerTarget } from "./search/debuggerhit";
 import { setProjectProvider } from "./search/projectsource";
+import { searchService } from "./search/service";
 import { AssetEditorView } from "./views/asseteditor";
-import { isMobileDevice } from "./views/baseviews";
+import { ArtifactsView, downloadArtifactEntry, generateDefaultWorkspaceJson } from "./views/artifactsview";
+import { BottomPanelProblem, BottomPanelView } from "./views/bottompanel";
+import { isMobileDevice, ProjectView } from "./views/baseviews";
 import { AddressHeatMapView, BinaryFileView, BreakpointsView, MemoryMapView, MemoryView, ProbeLogView, ProbeSymbolView, RasterStackMapView, ScanlineIOView, VRAMMemoryView } from "./views/debugviews";
+// [c64lp] Wave 2B: C64 panels disaggregated into the Probes menu (c64lp/panels/ui.ts)
+import { C64_PANEL_DEFS, C64PanelContext } from "../../c64lp/panels/ui";
+import { platformHost } from "../../c64lp/panels/host";
+import { setLocale as c64lpSetLocale, t as c64lpT } from "../../c64lp/i18n";
 import { DisassemblerView, HeaderView, ListingView, PC_LINE_LOOKAHEAD, SourceEditor, setUppercaseOnly } from "./views/editors";
 import { appendErrorHelp, appendErrorText } from "./views/errormarkup";
-import { HELP_TOPICS, HelpView, helpDescriptionForView, helpTopicForView } from "./views/helpview";
+import { HELP_TOPICS, HelpView, helpTopicForView, parseHelpRoute } from "./views/helpview";
+import { WikiPaneView } from "./views/wikiview";
+import { ReferencePaneView } from "./views/referenceview";
+import { resolveReferenceSectionId } from "../common/c64reference";
 import { elementHelpTopicForFocus } from "./helptopics";
 import { CallGraphView, DebugBrowserView } from "./views/treeviews";
 import { ProjectWindows } from "./windows";
-import { setupSplits, showTab } from "./layout";
-export { setupSplits, showTab };
+import { isRightPaneCollapsed, setRightPaneCollapsed, setupSplits, showTab } from "./layout";
+export { isRightPaneCollapsed, setRightPaneCollapsed, setupSplits, showTab };
 import { bpStore, canUseBreakpoints, resolveBreakpoints } from "./breakpoints";
 import { CondFn } from "../common/breakcond";
 import { findListingLocation as findListingLocationPure } from "./search/listinglocation";
@@ -59,11 +97,13 @@ declare var $: JQueryStatic; // use browser jquery
 
 interface UIQueryString {
   platform?: string;
+  workspace?: string;
   options?: string;
   repo?: string;
   file?: string;
   electron?: string;
   importURL?: string;
+  example?: string;
   githubURL?: string;
   localfs?: string;
   newfile?: string;
@@ -93,9 +133,58 @@ export var lastDebugState: EmuState;	// last debug state (object)
 
 var compparams;			// received build params from worker
 var platform_name: string;	// platform name (after setPlatformUI)
-var toolbar = $("#controls_top");
+var toolbar = $("#emulator_runtime_bar");
 var uitoolbar: Toolbar;
+var artifactsDockView: ArtifactsView = null;
+var bottomPanelView: BottomPanelView = null;
+var lastEditorFileId: string = null;
+var activeWorkspaceFs: ServerWorkspaceFilesystem = null;
+var cachedWorkspaces: WorkspaceSummary[] = [];
+var selectedExplorerFolder: string = '';
+var isWorkspaceClosed = false;
+var pageHideBound = false;
+var importedExamplePrefix: string = null;
+const collapsedExplorerFolders = new Set<string>();
+const PROBE_VIEW_IDS = new Set<string>(['#crtprobe', '#memprobe', '#scanlineio', '#probelog', '#symbols', '#callgraph']);
 var stateRecorder: StateRecorderImpl;
+// [c64lp] Wave 2B: shared C64 panel context, created lazily against the
+// *current* `platform`. startPlatform() recreates the platform object, so the
+// overlay hook must be (re)installed there (setupC64lpOverlayHook), never in
+// the view-registration block which may run against a stale platform.
+let c64lpCtx: C64PanelContext | null = null;
+function getC64Ctx(): C64PanelContext {
+  if (!c64lpCtx) {
+    // [c64lp] no auto-recording on panel open (it made the replay bars and
+    // the debug-info tab pop up and stay); panels run live, and the replay
+    // timeline is enabled by the user through the existing controls
+    c64lpCtx = new C64PanelContext(
+      platformHost(platform_id, platform, stateRecorder),
+      {
+        openPC: openLocationForPC,
+        // [c64lp] clickable addresses open the Memory Browser scrolled there
+        openMemory: (addr: number) => {
+          const mv = projectWindows.createOrShow('#memory') as any;
+          if (mv && typeof mv.scrollToAddress === 'function') mv.scrollToAddress(addr);
+        },
+        // [c64lp] raw machine debug info (categories CPU/ZPRAM/Stack/PLA/CIA/
+        // VIC/SID) for the "Stato interno" sond panel
+        debugCategories: () => { const p: any = platform; return p.getDebugCategories ? p.getDebugCategories() : []; },
+        debugInfo: (cat: string, state: any) => { const p: any = platform; return p.getDebugInfo ? p.getDebugInfo(cat, state) : null; },
+        saveState: () => (platform.saveState ? platform.saveState() : null),
+      }
+    );
+    c64lpCtx.overlayOn = !!(platform as any).c64lpOverlayOn;
+    (window as any).__c64lpCtx = c64lpCtx;
+  }
+  return c64lpCtx;
+}
+function setupC64lpOverlayHook() {
+  // [c64lp] called from startPlatform() right after the platform object is
+  // created; updateVideoDebugger calls this hook once per frame
+  (platform as any).c64lpOverlay = (ctx: CanvasRenderingContext2D, w: number, h: number) => {
+    if ((platform as any).c64lpOverlayOn) getC64Ctx().drawOverlay(ctx, w, h);
+  };
+}
 var userPaused: boolean;		// did user explicitly pause?
 var tabPausedEmulator = false;	// did a tab switch (mobile tab mode) pause the emulator?
 var debugSessionActive: boolean;	// has the user entered a debug session? (drives debug shortcut chips)
@@ -112,8 +201,6 @@ type DebugCommandType = null
   | 'toline' | 'step' | 'stepout' | 'stepover'
   | 'tovsync' | 'stepback' | 'restart';
 
-var lastDebugInfo;		// last debug info (CPU text)
-var debugCategory;		// current debug category
 var debugTickPaused = false;
 var recorderActive = false;
 var lastViewClicked: string = null;
@@ -177,6 +264,15 @@ class UserPrefs {
   getLastPreset() {
     return hasLocalStorage && !isEmbed && localStorage.getItem("__lastid_" + store_id);
   }
+  setLastWorkspace(wsId: string) {
+    if (hasLocalStorage && !isEmbed) {
+      localStorage.setItem("__lastplatform", platform_id || "c64");
+      localStorage.setItem("__lastworkspace", wsId);
+    }
+  }
+  getLastWorkspace(): string | null {
+    return (hasLocalStorage && !isEmbed && localStorage.getItem("__lastworkspace")) || null;
+  }
   setPresetFilter(id: string) {
     if (hasLocalStorage && !isEmbed) localStorage.setItem("__presetfilter_" + platform_id, id);
   }
@@ -222,7 +318,7 @@ async function requestPersistPermission(interactive: boolean, failureonly: boole
   }
   if (isEmbed) {
     // third-party frames are always denied, so don't even ask
-    interactive && alertInfo("Embedded pages can't be granted persistent storage. Open 8bitworkshop in its own tab to keep your edits.");
+    interactive && alertInfo("Embedded pages can't be granted persistent storage. Open C64 Workshop in its own tab to keep your edits.");
     return;
   }
   var status = await requestPersistentStorage();
@@ -249,6 +345,8 @@ async function storageQuotaExceeded() {
 }
 
 function getCurrentPresetTitle(): string {
+  if (activeWorkspaceFs)
+    return activeWorkspaceFs.summary.name || current_project.mainPath || "ROM";
   if (!current_preset)
     return current_project.mainPath || "ROM";
   else
@@ -256,7 +354,23 @@ function getCurrentPresetTitle(): string {
 }
 
 async function newFilesystem() {
-  var basefs: ProjectFilesystem = new WebPresetsFileSystem(platform_id);
+  if (!isEmbed && !isElectron) {
+    if (qs.workspace === 'none') return new NullFilesystem();
+    try {
+      const snapshot = await fetchWorkspaceSnapshot(qs.workspace);
+      activeWorkspaceFs = new ServerWorkspaceFilesystem(snapshot, {
+        onReadOnlyEdit: () => refreshWindowList(),
+        onSaveError: (path, error) => alertError('Could not save ' + escapeHTML(path) + ': ' + escapeHTML(error.message)),
+      });
+      qs.file = snapshot.summary.main;
+      return activeWorkspaceFs;
+    } catch (error) {
+      isWorkspaceClosed = true;
+      alertError('Could not open the workspace: ' + escapeHTML(String(error)));
+      return new NullFilesystem();
+    }
+  }
+  var basefs: ProjectFilesystem = new WebPresetsFileSystem(platform_id, importedExamplePrefix);
   if (isElectron) {
     console.log('using electron with local filesystem', alternateLocalFilesystem);
     return new OverlayFilesystem(basefs, alternateLocalFilesystem);
@@ -270,9 +384,22 @@ async function newFilesystem() {
 async function initProject() {
   var filesystem = await newFilesystem();
   current_project = new CodeProject(newWorker(), platform_id, platform, filesystem);
+  if (activeWorkspaceFs) activeWorkspaceFs.populateProject(current_project);
   setProjectProvider(() => current_project);
+  searchService.invalidate();
   current_project.remoteTool = qs.tool || null;
-  projectWindows = new ProjectWindows($("#workspace")[0] as HTMLElement, current_project);
+  const workspaceMainEl = ($("#workspace_main")[0] || $("#workspace")[0]) as HTMLElement;
+  projectWindows = new ProjectWindows(workspaceMainEl, current_project);
+  projectWindows.onActiveChanged = (id: string) => {
+    if (id && !id.startsWith('#')) {
+      const gen = current_project.getGeneratedFile(id);
+      if (!gen && (current_project.getFile(id) != null || !(current_project.getListings() && id in current_project.getListings()))) {
+        lastEditorFileId = id;
+      }
+    }
+    syncNavigationState();
+  };
+  toolbar = $("#emulator_runtime_bar");
   current_project.callbackBuildResult = (result: WorkerResult) => {
     if (isErrorResult(result) && result.internal && isProductionHost()) {
       reportInternalError('worker', result.internal, { tool: result.internal.tool, platform: result.internal.platform });
@@ -284,6 +411,9 @@ async function initProject() {
   };
   // Update file views when file contents change.
   current_project.onFileChanged = (path: string, data: FileData) => {
+    if (typeof data === 'string') {
+      searchService.onFileChanged(path, data);
+    }
     var wnd = projectWindows.id2window[path];
     if (wnd) {
       if (wnd instanceof SourceEditor && typeof data === 'string') {
@@ -354,35 +484,669 @@ export function openHeaderFile(fn: string) {
   }
 }
 
-function refreshWindowList() {
-  var ul = $("#windowMenuList").empty();
-  var separate = false;
+class GeneratedTextView implements ProjectView {
+  rootEl: HTMLElement | null = null;
+  preEl: HTMLPreElement | null = null;
 
-  function addWindowItem(id, name, createfn) {
-    if (separate) {
-      ul.append(document.createElement("hr"));
-      separate = false;
-    }
-    let { li, a } = newDropdownListItem(id, name);
-    // Tool windows get a one-line docs-derived tooltip; source files/listings
-    // don't (helpDescriptionForView returns undefined for them).
-    const desc = helpDescriptionForView(id);
-    if (desc) a.setAttribute("title", desc);
-    ul.append(li);
-    if (createfn) {
-      var onopen = (id, wnd) => {
-        ul.find('a').removeClass("dropdown-item-checked");
-        $(a).addClass("dropdown-item-checked");
-      };
-      projectWindows.setCreateFunc(id, createfn);
-      projectWindows.setShowFunc(id, onopen);
-      $(a).click((e) => {
-        lastViewClicked = id;
+  constructor(private path: string) {}
+
+  createDiv(parent: HTMLElement): HTMLElement {
+    const wrap = document.createElement('div');
+    wrap.className = 'vertical-scroll generated-text-view';
+
+    const bar = document.createElement('div');
+    bar.className = 'generated-text-header';
+
+    const label = document.createElement('span');
+    label.className = 'generated-text-path';
+    label.textContent = `${this.path} (read-only build output)`;
+
+    const dlBtn = document.createElement('button');
+    dlBtn.type = 'button';
+    dlBtn.className = 'btn btn-default btn-xs artifact-btn';
+    dlBtn.appendChild(createUiIcon('glyphicon-download-alt'));
+    const dlTxt = document.createElement('span');
+    dlTxt.textContent = 'Download';
+    dlBtn.appendChild(dlTxt);
+    dlBtn.addEventListener('click', () => {
+      const gen = current_project?.getGeneratedFile(this.path);
+      if (!gen) return;
+      const filename = this.path.split('/').pop() || this.path;
+      downloadArtifactEntry({
+        filename,
+        format: (gen.format as any) || 'vs',
+        mimeType: filename.endsWith('.dbg') ? 'application/xml' : 'text/plain',
+        size: typeof gen.data === 'string' ? gen.data.length : gen.data.byteLength,
+        data: gen.data,
+        valid: true,
+        description: '',
       });
-    }
+    });
+
+    bar.append(label, dlBtn);
+
+    const pre = document.createElement('pre');
+    pre.className = 'generated-text-body';
+    wrap.append(bar, pre);
+    parent.appendChild(wrap);
+
+    this.rootEl = wrap;
+    this.preEl = pre;
+    this.refresh(false);
+    return wrap;
   }
 
+  refresh(_moveCursor: boolean): void {
+    if (!this.preEl) return;
+    const gen = current_project?.getGeneratedFile(this.path);
+    this.preEl.textContent = typeof gen?.data === 'string' ? gen.data : '';
+  }
+
+  getPath(): string {
+    return this.path;
+  }
+}
+
+function resolveExplorerActiveId(activeId: string): string {
+  if (!activeId || !current_project) return activeId;
+  if (current_project.getFile(activeId) != null) return activeId;
+  let resolved = activeId;
+  current_project.iterateGeneratedFiles((gf) => {
+    if (current_project.getFile(gf.path) != null) return;
+    if (gf.listingKey && gf.listingKey === activeId) {
+      resolved = gf.path;
+    }
+  });
+  return resolved;
+}
+
+export type RightPaneMode = 'c64' | 'reference' | 'wiki';
+let rightPaneMode: RightPaneMode = 'c64';
+let wikiPaneView: WikiPaneView | null = null;
+let referencePaneView: ReferencePaneView | null = null;
+let wikiHostEl: HTMLElement | null = null;
+let refHostEl: HTMLElement | null = null;
+
+export function getRightPaneMode(): RightPaneMode {
+  return rightPaneMode;
+}
+
+export function insertTextIntoActiveEditor(text: string): boolean {
+  if (!projectWindows || !current_project || !text) return false;
+  let activeWnd = projectWindows.getActive();
+  if (!(activeWnd instanceof SourceEditor)) {
+    const target = (lastEditorFileId && projectWindows.isWindow(lastEditorFileId))
+      ? lastEditorFileId
+      : current_project.mainPath;
+    if (target && projectWindows.isWindow(target)) {
+      activeWnd = projectWindows.createOrShow(target);
+    }
+  }
+  if (activeWnd instanceof SourceEditor) {
+    activeWnd.insertTextAtCursor(text);
+    return true;
+  }
+  return false;
+}
+
+function ensureRightPaneDocsMounted(): { wikiView: WikiPaneView; refView: ReferencePaneView } | null {
+  const docsContainer = document.getElementById('right_pane_docs');
+  if (!docsContainer) return null;
+
+  if (!wikiHostEl || !refHostEl || !wikiPaneView || !referencePaneView) {
+    docsContainer.replaceChildren();
+    wikiHostEl = document.createElement('div');
+    wikiHostEl.id = 'right_pane_wiki_host';
+    wikiHostEl.className = 'right-pane-subview';
+
+    refHostEl = document.createElement('div');
+    refHostEl.id = 'right_pane_ref_host';
+    refHostEl.className = 'right-pane-subview';
+
+    docsContainer.append(wikiHostEl, refHostEl);
+
+    wikiPaneView = new WikiPaneView({
+      topics: HELP_TOPICS,
+      initialTopicId: 'index',
+      onNavigateTopic: (topicId, sectionId) => {
+        const nextHash = sectionId ? `#help/${topicId}#${sectionId}` : `#help/${topicId}`;
+        if (typeof history !== 'undefined' && history.replaceState) {
+          history.replaceState(null, '', nextHash);
+        }
+      },
+    });
+    wikiPaneView.mount(wikiHostEl);
+
+    const activeTool = platform && getCurrentMainFilename()
+      ? platform.getToolForFilename(getCurrentMainFilename())
+      : undefined;
+    referencePaneView = new ReferencePaneView({
+      initialSectionId: 'opcodes-6502',
+      defaultDialect: activeTool,
+      onSelectSection: (secId) => {
+        const nextHash = secId === 'all' ? '#reference' : `#reference/${secId}`;
+        if (typeof history !== 'undefined' && history.replaceState) {
+          history.replaceState(null, '', nextHash);
+        }
+      },
+      onInsertText: (text) => {
+        insertTextIntoActiveEditor(text);
+      },
+    });
+    referencePaneView.mount(refHostEl);
+  }
+  return { wikiView: wikiPaneView, refView: referencePaneView };
+}
+
+function syncRightPaneDomVisibility() {
+  const emuRoot = document.getElementById('emulator');
+  const runtimeBar = document.getElementById('emulator_runtime_bar');
+  const stageEl = emuRoot?.querySelector<HTMLElement>('.emulator-stage');
+  const artifactsEl = document.getElementById('artifacts_dock');
+  const docsEl = document.getElementById('right_pane_docs');
+
+  const isC64 = rightPaneMode === 'c64';
+  if (emuRoot) {
+    emuRoot.dataset.rightMode = rightPaneMode;
+  }
+  const mobileRightTab = document.querySelector<HTMLElement>('#mobiletabs .mobiletab[data-tab="emulator"]');
+  if (mobileRightTab) {
+    mobileRightTab.textContent = rightPaneMode === 'reference'
+      ? 'Reference'
+      : rightPaneMode === 'wiki'
+        ? 'Wiki & Docs'
+        : 'Emulator';
+  }
+  if (runtimeBar) runtimeBar.style.display = isC64 ? '' : 'none';
+  if (stageEl) stageEl.style.display = isC64 ? '' : 'none';
+  if (artifactsEl) artifactsEl.style.display = isC64 ? '' : 'none';
+  if (docsEl) docsEl.style.display = isC64 ? 'none' : 'flex';
+
+  if (!isC64) {
+    ensureRightPaneDocsMounted();
+    if (wikiHostEl) wikiHostEl.hidden = rightPaneMode !== 'wiki';
+    if (refHostEl) refHostEl.hidden = rightPaneMode !== 'reference';
+  }
+}
+
+export function setRightPaneMode(
+  mode: RightPaneMode,
+  opts?: { topicId?: string; sectionId?: string; refSectionId?: string; open?: boolean }
+) {
+  rightPaneMode = mode;
+  if (opts?.open !== false) {
+    setRightPaneCollapsed(false);
+  }
+  syncRightPaneDomVisibility();
+
+  if (mode === 'wiki') {
+    const mounted = ensureRightPaneDocsMounted();
+    if (mounted && opts?.topicId) {
+      mounted.wikiView.openTopic(opts.topicId, opts.sectionId, false);
+    }
+  } else if (mode === 'reference') {
+    const mounted = ensureRightPaneDocsMounted();
+    if (mounted && opts?.refSectionId) {
+      mounted.refView.openSection(opts.refSectionId, false);
+    }
+  } else if (mode === 'c64') {
+    if (platform && platform.resize) {
+      setTimeout(() => platform.resize(), 0);
+    }
+  }
+  syncNavigationState();
+}
+
+export function toggleRightPaneMode(mode: RightPaneMode) {
+  const currentlyOpen = !isRightPaneCollapsed();
+  if (currentlyOpen && rightPaneMode === mode) {
+    setRightPaneCollapsed(true);
+    syncNavigationState();
+    return;
+  }
+  setRightPaneMode(mode, { open: true });
+}
+
+export function openHelpInRightPane(routeOrId?: string) {
+  const parsed = parseHelpRoute(routeOrId || 'index');
+  setRightPaneMode('wiki', {
+    topicId: parsed.topicId,
+    sectionId: parsed.sectionId,
+    open: true,
+  });
+}
+
+export function openReferenceInRightPane(sectionOrHash?: string) {
+  const secId = sectionOrHash ? resolveReferenceSectionId(sectionOrHash) : undefined;
+  setRightPaneMode('reference', {
+    refSectionId: secId,
+    open: true,
+  });
+}
+
+function syncNavigationState() {
+  if (!projectWindows) return;
+  const activeId = projectWindows.getActiveID() || current_project?.mainPath || '';
+  const explorerRoot = document.getElementById('explorerTree');
+  if (explorerRoot) {
+    syncExplorerActiveItem(explorerRoot, resolveExplorerActiveId(activeId));
+  }
+
+  const toolsBar = document.getElementById('tools_bar');
+  if (!toolsBar) return;
+
+  const isFileOrHeader = !activeId.startsWith('#') || activeId.startsWith('#headerview/');
+  toolsBar.querySelectorAll<HTMLButtonElement>('button[data-tool-id]').forEach((btn) => {
+    const toolId = btn.dataset.toolId;
+    let active = false;
+    if (toolId === 'editor') {
+      active = isFileOrHeader;
+    } else {
+      active = activeId === toolId;
+    }
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    if (btn.dataset.disabledReason) {
+      btn.disabled = true;
+    } else if (toolId === '#memmap') {
+      const hasSegments = Boolean(current_project?.segments && current_project.segments.length > 0);
+      btn.disabled = !hasSegments && !active;
+    }
+  });
+
+  const rightPaneOpen = !isRightPaneCollapsed();
+  toolsBar.querySelectorAll<HTMLButtonElement>('button[data-right-pane]').forEach((btn) => {
+    const mode = btn.dataset.rightPane as RightPaneMode | undefined;
+    const active = rightPaneOpen && mode === rightPaneMode;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+
+  const probesBtn = document.getElementById('probesMenuButton');
+  if (probesBtn) {
+    const probeActive = PROBE_VIEW_IDS.has(activeId) || Boolean(SourceEditor.tracingEnabled);
+    probesBtn.classList.toggle('is-active', probeActive);
+    probesBtn.setAttribute('aria-pressed', probeActive ? 'true' : 'false');
+  }
+
+  toolsBar.querySelectorAll<HTMLAnchorElement>('a[data-probe-id]').forEach((a) => {
+    const isCurrent = a.dataset.probeId === activeId;
+    a.classList.toggle('dropdown-item-checked', isCurrent);
+    if (isCurrent) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  });
+
+  const traceLink = document.getElementById('dbg_tracelines');
+  if (traceLink) {
+    traceLink.classList.toggle('btn_active', Boolean(SourceEditor.tracingEnabled));
+    traceLink.classList.toggle('dropdown-item-checked', Boolean(SourceEditor.tracingEnabled));
+  }
+
+  const currentSettings = loadSettings();
+  const lineNumsBtn = document.getElementById('toggle_line_numbers') as HTMLButtonElement | null;
+  if (lineNumsBtn) {
+    lineNumsBtn.classList.toggle('is-active', Boolean(currentSettings.showLineNumbers));
+    lineNumsBtn.setAttribute('aria-pressed', currentSettings.showLineNumbers ? 'true' : 'false');
+  }
+  const asmGutterBtn = document.getElementById('toggle_asm_gutter') as HTMLButtonElement | null;
+  if (asmGutterBtn) {
+    asmGutterBtn.classList.toggle('is-active', Boolean(currentSettings.showAsmGutter));
+    asmGutterBtn.setAttribute('aria-pressed', currentSettings.showAsmGutter ? 'true' : 'false');
+  }
+}
+
+function toggleToolView(toolId: string) {
+  if (!projectWindows || !current_project) return;
+  if (toolId === 'editor') {
+    const target = (lastEditorFileId && projectWindows.isWindow(lastEditorFileId))
+      ? lastEditorFileId
+      : current_project.mainPath;
+    if (target) {
+      lastViewClicked = target;
+      projectWindows.createOrShow(target);
+    }
+    showTab('editor');
+    return;
+  }
+
+  if (toolId === '#help' || toolId.startsWith('#help/')) {
+    openHelpInRightPane(toolId);
+    return;
+  }
+  if (toolId === '#reference' || toolId.startsWith('#reference/')) {
+    openReferenceInRightPane(toolId);
+    return;
+  }
+
+  // [c64lp] Wave 2B: sonde (stock probes + C64 panels) need the rewind
+  // timeline — on platforms that support it, start recording when a sonde is
+  // opened, so rewind/seek and the internal-state info work out of the box
+  if (!recorderActive && platform.setRecorder && (PROBE_VIEW_IDS.has(toolId) || toolId.indexOf('#c64') === 0)) {
+    _enableRecording();
+  }
+
+  const activeId = projectWindows.getActiveID();
+  const isAlreadyActive = activeId === toolId;
+
+  if (isAlreadyActive) {
+    const fallback = (lastEditorFileId && projectWindows.isWindow(lastEditorFileId))
+      ? lastEditorFileId
+      : current_project.mainPath;
+    if (fallback) {
+      lastViewClicked = fallback;
+      projectWindows.createOrShow(fallback);
+    }
+  } else if (projectWindows.isWindow(toolId)) {
+    lastViewClicked = toolId;
+    projectWindows.createOrShow(toolId);
+  }
+  showTab('editor');
+}
+
+function setupToolsBar() {
+  const host = document.getElementById('tools_bar');
+  if (!host) return;
+  host.replaceChildren();
+
+  const UNSUPPORTED_DEBUG_HINT =
+    'Requires cycle-stepped debugging; switch to Commodore 64 (Chips) in the PLATFORMS menu.';
+  const UNSUPPORTED_PROBE_HINT =
+    'Requires cycle-level hardware probes; switch to Commodore 64 (Chips) in the PLATFORMS menu.';
+
+  const makeGroup = (cls: string) => {
+    const grp = document.createElement('div');
+    grp.className = `btn_group tools-group ${cls}`;
+    host.appendChild(grp);
+    return grp;
+  };
+
+  const addToolBtn = (
+    grp: HTMLElement,
+    toolId: string,
+    icon: UiIconName,
+    label: string,
+    shortcut?: string,
+    disabledReason?: string
+  ) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn tool-icon-btn';
+    btn.dataset.toolId = toolId;
+    const tip = toolId !== 'editor' ? viewTip(toolId) : { title: label, summary: 'Return to the active project file in the editor.' };
+    const keyHint = shortcut && !disabledReason ? ` (${formatKey(shortcut)})` : '';
+    btn.title = disabledReason
+      ? `${tip.title} — ${disabledReason}`
+      : `${tip.title}${keyHint} — ${tip.summary}`;
+    btn.setAttribute('aria-label', tip.title);
+    btn.setAttribute('aria-pressed', 'false');
+    btn.appendChild(createUiIcon(icon));
+    if (disabledReason) {
+      btn.disabled = true;
+      btn.setAttribute('aria-disabled', 'true');
+      btn.dataset.disabledReason = disabledReason;
+    } else {
+      btn.addEventListener('click', () => toggleToolView(toolId));
+    }
+    grp.appendChild(btn);
+    return btn;
+  };
+
+  // 1. Code & Assets + Gutter Toggles
+  const codeGrp = makeGroup('tools-group-code');
+  addToolBtn(codeGrp, 'editor', 'icon-tool-editor', 'Source Editor');
+  addToolBtn(codeGrp, '#asseteditor', 'icon-tool-assets', 'Asset Editor');
+
+  const initialSettings = loadSettings();
+
+  const lineNumsBtn = document.createElement('button');
+  lineNumsBtn.type = 'button';
+  lineNumsBtn.id = 'toggle_line_numbers';
+  lineNumsBtn.className = 'btn tool-icon-btn tool-toggle-btn';
+  lineNumsBtn.title = 'Toggle Line Numbers — Open or close the source line numbers column on the left';
+  lineNumsBtn.setAttribute('aria-label', 'Toggle Line Numbers');
+  lineNumsBtn.setAttribute('aria-pressed', initialSettings.showLineNumbers ? 'true' : 'false');
+  lineNumsBtn.classList.toggle('is-active', Boolean(initialSettings.showLineNumbers));
+  lineNumsBtn.appendChild(createUiIcon('icon-tool-linenums'));
+  lineNumsBtn.addEventListener('click', () => {
+    toggleLineNumbersSetting();
+    syncNavigationState();
+  });
+  codeGrp.appendChild(lineNumsBtn);
+
+  const asmGutterBtn = document.createElement('button');
+  asmGutterBtn.type = 'button';
+  asmGutterBtn.id = 'toggle_asm_gutter';
+  asmGutterBtn.className = 'btn tool-icon-btn tool-toggle-btn';
+  asmGutterBtn.title = 'Toggle Assembly & Cycles Gutter — Open or close the left column with compiled address, opcode bytes and CPU clock cycles';
+  asmGutterBtn.setAttribute('aria-label', 'Toggle Assembly and Cycles Gutter');
+  asmGutterBtn.setAttribute('aria-pressed', initialSettings.showAsmGutter ? 'true' : 'false');
+  asmGutterBtn.classList.toggle('is-active', Boolean(initialSettings.showAsmGutter));
+  asmGutterBtn.appendChild(createUiIcon('icon-tool-asmgutter'));
+  asmGutterBtn.addEventListener('click', () => {
+    toggleAsmGutterSetting();
+    syncNavigationState();
+  });
+  codeGrp.appendChild(asmGutterBtn);
+
+  const searchBtn = document.createElement('button');
+  searchBtn.type = 'button';
+  searchBtn.id = 'dbg_search';
+  searchBtn.className = 'btn tool-icon-btn';
+  searchBtn.title = `Search (${formatKey('mod+shift+f')}) — Find symbols, files, addresses and docs`;
+  searchBtn.setAttribute('aria-label', 'Search');
+  searchBtn.appendChild(createUiIcon('glyphicon-search'));
+  searchBtn.addEventListener('click', () => openSearchDialog());
+  codeGrp.appendChild(searchBtn);
+
+  // 2. Debug & Memory
+  const debugGrp = makeGroup('tools-group-debug');
+  const canDisasm = Boolean(platform.disassemble && platform.readAddress);
+  const disasmButton = addToolBtn(debugGrp, '#disasm', 'icon-tool-disasm', 'Disassembly', undefined, canDisasm ? undefined : UNSUPPORTED_DEBUG_HINT);
+  if (canDisasm && !platform.saveState && !platform.getPC) {
+    disasmButton.title = 'Disassembly — Inspect memory around the program entry point; the live program counter is unavailable.';
+  }
+  const canMem = Boolean(platform.readAddress);
+  addToolBtn(debugGrp, '#memory', 'icon-tool-memory', 'Memory Browser', undefined, canMem ? undefined : UNSUPPORTED_DEBUG_HINT);
+  addToolBtn(debugGrp, '#memmap', 'icon-tool-memmap', 'Memory Map');
+  if (platform.readVRAMAddress) {
+    addToolBtn(debugGrp, '#vram', 'icon-tool-vram', 'VRAM Browser');
+  }
+  addToolBtn(
+    debugGrp,
+    '#breakpoints',
+    'icon-tool-breakpoints',
+    'Breakpoints',
+    undefined,
+    canUseBreakpoints() ? undefined : UNSUPPORTED_DEBUG_HINT
+  );
+  addToolBtn(
+    debugGrp,
+    '#debugtree',
+    'icon-tool-debugtree',
+    'Debug Tree',
+    undefined,
+    platform.getDebugTree ? undefined : UNSUPPORTED_DEBUG_HINT
+  );
+  // [c64lp] Wave 2B: the C64 panels live in the Probes menu below, not in a
+  // separate toolbar group (they are inspection views like the other probes)
+
+  // 3. Sonde — single menu with every probe/sond view: the stock
+  // 8bitworkshop probes, the C64 learning panels and the profiling actions.
+  // [c64lp] Wave 2B: the old separate "Probes" dropdown was merged into this
+  // one menu, so there is exactly one place where all sonde live.
+  const isC64 = Boolean(platform_id && platform_id.indexOf('c64') === 0);
+  const hasProbes = Boolean(platform.startProbing || platform.newCodeAnalyzer);
+  const sondeEnabled = hasProbes || isC64;
+  const sondeGrp = makeGroup('tools-group-sonde');
+  const dropdown = document.createElement('span');
+  dropdown.className = 'dropdown tools-dropdown';
+
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  // [c64lp] id kept as probesMenuButton: syncNavigationState highlights it
+  // when any probe/sond view is active
+  toggle.id = 'probesMenuButton';
+  toggle.className = 'btn dropdown-toggle tool-icon-btn tool-dropdown-btn';
+  toggle.setAttribute('aria-label', 'Sonde');
+  toggle.appendChild(createUiIcon('icon-tool-probes'));
+  const txt = document.createElement('span');
+  txt.className = 'tools-dropdown-label';
+  txt.textContent = 'Sonde';
+  const caret = document.createElement('span');
+  caret.className = 'caret';
+  toggle.append(txt, caret);
+
+  const menu = document.createElement('ul');
+  menu.id = 'probesMenuList';
+  menu.className = 'dropdown-menu dropdown-menu-left';
+  menu.setAttribute('aria-labelledby', 'probesMenuButton');
+
+  if (sondeEnabled) {
+    toggle.setAttribute('data-toggle', 'dropdown');
+    toggle.setAttribute('aria-haspopup', 'true');
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.title = 'Sonde — event traces, profilers and decoded C64 state panels';
+
+    const appendSondeItem = (probeId: string, label: string) => {
+      const li = document.createElement('li');
+      const a = document.createElement('a');
+      a.className = 'dropdown-item';
+      a.href = probeId;
+      a.dataset.probeId = probeId;
+      const tip = viewTip(probeId);
+      a.title = tip.summary;
+      a.textContent = label;
+      a.addEventListener('click', (e) => {
+        e.preventDefault();
+        toggleToolView(probeId);
+      });
+      li.appendChild(a);
+      menu.appendChild(li);
+    };
+    const appendDivider = () => {
+      const divider = document.createElement('li');
+      divider.setAttribute('role', 'separator');
+      divider.className = 'divider';
+      menu.appendChild(divider);
+    };
+
+    if (platform.startProbing) {
+      appendSondeItem('#crtprobe', 'CRT Probe');
+      appendSondeItem('#memprobe', 'Memory Probe');
+      appendSondeItem('#scanlineio', 'Scanline I/O');
+      appendSondeItem('#probelog', 'Probe Log');
+      appendSondeItem('#symbols', 'Symbol Profiler');
+      appendSondeItem('#callgraph', 'Call Graph');
+    }
+
+    // [c64lp] Wave 2B: the C64 learning panels live in the same Sonde menu
+    if (isC64) {
+      appendDivider();
+      for (const def of C64_PANEL_DEFS) appendSondeItem(def.id, c64lpT(def.titleKey));
+    }
+
+    if (platform.newCodeAnalyzer || platform.startProbing) appendDivider();
+
+    if (platform.newCodeAnalyzer) {
+      const li = document.createElement('li');
+      const a = document.createElement('a');
+      a.className = 'dropdown-item';
+      a.href = 'javascript:void(0)';
+      a.title = 'Count static CPU cycles for lines in the active source file';
+      a.textContent = 'Analyze CPU Timing';
+      a.addEventListener('click', (e) => {
+        e.preventDefault();
+        traceTiming();
+      });
+      li.appendChild(a);
+      menu.appendChild(li);
+    }
+
+    if (platform.startProbing) {
+      const li = document.createElement('li');
+      const a = document.createElement('a');
+      a.id = 'dbg_tracelines';
+      a.className = 'dropdown-item';
+      a.href = 'javascript:void(0)';
+      a.title = 'Color source lines by execution heat over recent frames';
+      a.textContent = 'Highlight Executed Lines';
+      a.addEventListener('click', (e) => {
+        e.preventDefault();
+        _toggleTraceLines();
+        syncNavigationState();
+      });
+      li.appendChild(a);
+      menu.appendChild(li);
+    }
+  } else {
+    toggle.disabled = true;
+    toggle.setAttribute('aria-disabled', 'true');
+    toggle.title = `Sonde — ${UNSUPPORTED_PROBE_HINT}`;
+  }
+
+  dropdown.append(toggle, menu);
+  sondeGrp.appendChild(dropdown);
+
+  // 4. Right Pane Toggles (C64 Screen / C64 Reference / Wiki & Docs)
+  const utilGrp = makeGroup('tools-group-util');
+  const addRightPaneToggleBtn = (
+    id: string,
+    mode: RightPaneMode,
+    icon: UiIconName,
+    title: string,
+    summary: string,
+    shortcut?: string
+  ) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = id;
+    btn.className = 'btn tool-icon-btn right-pane-toggle-btn';
+    btn.dataset.rightPane = mode;
+    const keyHint = shortcut ? ` (${formatKey(shortcut)})` : '';
+    btn.title = `${title}${keyHint} — ${summary} (Click active toggle to close right pane)`;
+    btn.setAttribute('aria-label', title);
+    btn.setAttribute('aria-pressed', 'false');
+    btn.appendChild(createUiIcon(icon));
+    btn.addEventListener('click', () => toggleRightPaneMode(mode));
+    utilGrp.appendChild(btn);
+    return btn;
+  };
+
+  addRightPaneToggleBtn(
+    'toggle_right_c64',
+    'c64',
+    'icon-tool-c64screen',
+    'C64 Screen',
+    'Show the Commodore 64 emulator screen and build artifacts in the right pane'
+  );
+  addRightPaneToggleBtn(
+    'toggle_right_reference',
+    'reference',
+    'icon-tool-reference',
+    'C64 Reference',
+    'Browse 6502 opcodes, directives, memory map, VIC-II/SID/CIA registers, KERNAL, colors and PETSCII in the right pane'
+  );
+  addRightPaneToggleBtn(
+    'toggle_right_wiki',
+    'wiki',
+    'icon-tool-wiki',
+    'Wiki & Docs',
+    'Browse the IDE wiki and C64 development documentation in the right pane',
+    'F1'
+  );
+
+  syncRightPaneDomVisibility();
+  syncNavigationState();
+}
+
+export function refreshWindowList() {
   function loadEditor(path: string) {
+    if (path.endsWith(".json")) {
+      return new SourceEditor(path, "json");
+    }
+    if (path.endsWith(".md")) {
+      return new SourceEditor(path, "markdown");
+    }
     var tool = platform.getToolForFilename(path);
     // hack because .h files can be DASM or CC65
     if (tool == 'dasm' && path.endsWith(".h") && getCurrentMainFilename().endsWith(".c")) {
@@ -392,120 +1156,156 @@ function refreshWindowList() {
     return new SourceEditor(path, mode);
   }
 
-  function addEditorItem(id: string) {
-    addWindowItem(id, getFilenameForPath(id), () => {
-      var data = current_project.getFile(id);
-      if (typeof data === 'string')
-        return loadEditor(id);
-      else if (data instanceof Uint8Array)
-        return new BinaryFileView(id, data as Uint8Array);
+  const explorerEntries: ExplorerEntry[] = [];
+
+  function registerProjectFile(id: string, isMain: boolean) {
+    const data = current_project.getFile(id);
+    const isBin = data instanceof Uint8Array;
+    projectWindows.setCreateFunc(id, () => {
+      const curData = current_project.getFile(id);
+      if (typeof curData === 'string') return loadEditor(id);
+      if (curData instanceof Uint8Array) return new BinaryFileView(id, curData);
+    });
+    const tip = viewTip(id, current_project.mainPath, isBin);
+    explorerEntries.push({
+      id,
+      path: id,
+      kind: isBin ? 'binary' : 'source',
+      main: isMain,
+      title: `${id} — ${tip.summary}`,
     });
   }
 
-  // add main file editor
-  addEditorItem(current_project.mainPath);
+  if (current_project.mainPath) {
+    registerProjectFile(current_project.mainPath, true);
+  }
 
-  // add other source files
+  const otherFiles: string[] = [];
   current_project.iterateFiles((id, text) => {
-    if (text && id != current_project.mainPath) {
-      addEditorItem(id);
-    }
+    if (text != null && id != current_project.mainPath) otherFiles.push(id);
   });
+  otherFiles.sort((a, b) => a.localeCompare(b)).forEach((id) => registerProjectFile(id, false));
 
-  // add listings
-  separate = true;
-  var listings = current_project.getListings();
+  // Register raw listing keys for debugger source-line lookup, and expose all
+  // generated outputs (.prg, .d64, .dbg, .vs, .lst) inside build/ in the Explorer.
+  const listings = current_project.getListings();
   if (listings) {
-    for (var lstfn in listings) {
-      var lst = listings[lstfn];
-      // add listing if source/assembly file exists and has text
+    for (const lstfn in listings) {
+      if (current_project.getFile(lstfn) != null) continue;
+      const lst = listings[lstfn];
       if ((lst.assemblyfile && lst.assemblyfile.text) || (lst.sourcefile && lst.sourcefile.text) || lst.text) {
-        addWindowItem(lstfn, getFilenameForPath(lstfn), (path) => {
-          return new ListingView(path);
-        });
+        projectWindows.setCreateFunc(lstfn, (path) => new ListingView(path));
       }
     }
   }
 
-  // add opened toolchain headers (from include badges)
-  for (let hdrfn of openHeaderViews) {
-    let hdrid = '#headerview/' + hdrfn;
-    projectWindows.setCreateFunc(hdrid, () => new HeaderView(hdrfn));
-    addWindowItem(hdrid, getFilenameForPath(hdrfn), () => {
-      return new HeaderView(hdrfn);
+  current_project.iterateGeneratedFiles((gf) => {
+    if (gf.listingKey) {
+      projectWindows.setCreateFunc(gf.path, () => new ListingView(gf.listingKey));
+    } else if (gf.data instanceof Uint8Array) {
+      projectWindows.setCreateFunc(gf.path, () => {
+        const latest = current_project.getGeneratedFile(gf.path)?.data;
+        return new BinaryFileView(gf.path, latest instanceof Uint8Array ? latest : (gf.data as Uint8Array));
+      });
+    } else {
+      projectWindows.setCreateFunc(gf.path, () => new GeneratedTextView(gf.path));
+    }
+    const fmtBadge = gf.format ? `.${gf.format}` : undefined;
+    explorerEntries.push({
+      id: gf.path,
+      path: gf.path,
+      kind: 'generated',
+      badge: fmtBadge,
+      title: `${gf.path} — Generated build output (read-only)`,
     });
-  }
-
-  // add other tools
-  separate = true;
-  if (platform.disassemble && platform.saveState) {
-    addWindowItem("#disasm", "Disassembly", () => {
-      return new DisassemblerView();
-    });
-  }
-  if (platform.readAddress) {
-    addWindowItem("#memory", "Memory Browser", () => {
-      return new MemoryView();
-    });
-  }
-  if (current_project.segments && current_project.segments.length) {
-    addWindowItem("#memmap", "Memory Map", () => {
-      return new MemoryMapView();
-    });
-  }
-  if (platform.readVRAMAddress) {
-    addWindowItem("#vram", "VRAM Browser", () => {
-      return new VRAMMemoryView();
-    });
-  }
-  if (platform.startProbing) {
-    addWindowItem("#memprobe", "Memory Probe", () => {
-      return new AddressHeatMapView();
-    });
-    // TODO: only if raster
-    addWindowItem("#crtprobe", "CRT Probe", () => {
-      //return new RasterPCHeatMapView();
-      return new RasterStackMapView();
-    });
-    addWindowItem("#probelog", "Probe Log", () => {
-      return new ProbeLogView();
-    });
-    addWindowItem("#scanlineio", "Scanline I/O", () => {
-      return new ScanlineIOView();
-    });
-    addWindowItem("#symbols", "Symbol Profiler", () => {
-      return new ProbeSymbolView();
-    });
-    addWindowItem("#callgraph", "Call Graph", () => {
-      return new CallGraphView();
-    });
-    /*
-    addWindowItem("#framecalls", "Frame Profiler", () => {
-      return new FrameCallsView();
-    });
-    */
-  }
-  if (platform.getDebugTree) {
-    addWindowItem("#debugtree", "Debug Tree", () => {
-      return new DebugBrowserView();
-    });
-  }
-  if (canUseBreakpoints()) {
-    addWindowItem("#breakpoints", "Breakpoints", () => {
-      return new BreakpointsView();
-    });
-  }
-  addWindowItem('#asseteditor', 'Asset Editor', () => {
-    return new AssetEditorView();
   });
 
-  // Help: markdown docs shipped with the IDE. Only the index is listed in the
-  // sidebar; every topic still gets a create fn so #help/<id> deep links work.
-  //separate = true;
-  addWindowItem('#help', 'Help', () => new HelpView('#help'));
-  for (let topic of HELP_TOPICS) {
+  for (const hdrfn of openHeaderViews) {
+    const hdrid = '#headerview/' + hdrfn;
+    projectWindows.setCreateFunc(hdrid, () => new HeaderView(hdrfn));
+    const tip = viewTip(hdrid);
+    explorerEntries.push({
+      id: hdrid,
+      path: hdrfn,
+      kind: 'header',
+      title: `${hdrfn} — ${tip.summary}`,
+    });
+  }
+
+  // Register IDE tool views in ProjectWindows (activated from #tools_bar or URL hashes)
+  if (platform.disassemble && platform.readAddress) {
+    projectWindows.setCreateFunc('#disasm', () => new DisassemblerView());
+  }
+  if (platform.readAddress) {
+    projectWindows.setCreateFunc('#memory', () => new MemoryView());
+  }
+  projectWindows.setCreateFunc('#memmap', () => new MemoryMapView());
+  if (platform.readVRAMAddress) {
+    projectWindows.setCreateFunc('#vram', () => new VRAMMemoryView());
+  }
+  if (platform.startProbing) {
+    projectWindows.setCreateFunc('#memprobe', () => new AddressHeatMapView());
+    projectWindows.setCreateFunc('#crtprobe', () => new RasterStackMapView());
+    projectWindows.setCreateFunc('#probelog', () => new ProbeLogView());
+    projectWindows.setCreateFunc('#scanlineio', () => new ScanlineIOView());
+    projectWindows.setCreateFunc('#symbols', () => new ProbeSymbolView());
+    projectWindows.setCreateFunc('#callgraph', () => new CallGraphView());
+  }
+  if (platform.getDebugTree) {
+    projectWindows.setCreateFunc('#debugtree', () => new DebugBrowserView());
+  }
+  // [c64lp] Wave 2B: register the C64 learning panels. The shared context is
+  // created lazily by the module-level getC64Ctx(), because `platform` is
+  // recreated by startPlatform() and this block may run against a stale one.
+  if (platform_id && platform_id.indexOf('c64') === 0) {
+    for (const def of C64_PANEL_DEFS) {
+      projectWindows.setCreateFunc(def.id, () => def.make(getC64Ctx()));
+    }
+  }
+  if (canUseBreakpoints()) {
+    projectWindows.setCreateFunc('#breakpoints', () => new BreakpointsView());
+  }
+  projectWindows.setCreateFunc('#asseteditor', () => new AssetEditorView());
+  projectWindows.setCreateFunc('#help', () => new HelpView('#help'));
+  for (const topic of HELP_TOPICS) {
     projectWindows.setCreateFunc('#help/' + topic.id, () => new HelpView(topic.id));
   }
+
+  const explorerHost = document.getElementById('explorerTree');
+  if (explorerHost) {
+    const prevExplorerScroll = explorerHost.scrollTop;
+    const activeId = resolveExplorerActiveId(projectWindows.getActiveID() || current_project.mainPath);
+    const treeEl = createProjectExplorer({
+      entries: explorerEntries,
+      folders: activeWorkspaceFs?.getFolders(),
+      selectedFolder: selectedExplorerFolder,
+      activeId,
+      collapsedFolders: collapsedExplorerFolders,
+      workspaceBanner: activeWorkspaceFs ? {
+        readOnly: activeWorkspaceFs.readOnly,
+        hasGit: activeWorkspaceFs.summary.hasGit,
+        modifiedInMemory: activeWorkspaceFs.modifiedInMemory,
+        onDuplicate: () => duplicateWorkspace(activeWorkspaceFs.summary),
+      } : undefined,
+      emptyState: isWorkspaceClosed ? {
+        title: 'No workspace open', detail: 'Open or create a workspace to begin.',
+        onNewWorkspace: () => openWorkspaceSettings(true),
+        onOpenWorkspace: () => openWorkspaceBrowser(),
+      } : undefined,
+      onSelectFolder: folder => { selectedExplorerFolder = folder; },
+      onSelect: (id) => {
+        lastViewClicked = id;
+        projectWindows.createOrShow(id);
+        showTab('editor');
+      },
+    });
+    explorerHost.replaceChildren(treeEl);
+    if (prevExplorerScroll > 0) {
+      explorerHost.scrollTop = prevExplorerScroll;
+    }
+  }
+
+  syncNavigationState();
 }
 
 function highlightLines(path: string, hispec: string) {
@@ -539,7 +1339,7 @@ async function loadProject(preset_id: string) {
   // TODO: this is done twice (mainPath and mainpath!)
   current_project.mainPath = preset_id;
   // load persisted breakpoints for this platform/project
-  bpStore.setContextFn(() => platform_id + '/' + current_project.mainPath);
+  bpStore.setContextFn(() => (activeWorkspaceFs?.workspaceId || platform_id) + '/' + current_project.mainPath);
   bpStore.load();
   userPrefs.setLastPreset(preset_id);
   // load files from storage or web URLs
@@ -600,6 +1400,12 @@ function checkEnteredFilename(fn: string): boolean {
     alertError("No spaces in filenames, please.");
     return false;
   }
+  try {
+    archivePath(fn);
+  } catch (error) {
+    alertError('Use a relative file name without parent-directory segments.');
+    return false;
+  }
   return true;
 }
 
@@ -651,14 +1457,23 @@ async function _createNewFile(e) {
     helpText = toolExts.map(te => te.extensions.join(' ')).join("<br>");
   }
   bootbox.prompt({
-    title: "Enter the name of your new main source file.<br><br>" +
-      "<span class='dialog-help'>" + helpText + "</span>",
+    title: "New project<br><span class='dialog-help'>Choose a main source file name. Available extensions:<br>" + helpText + "</span>",
     placeholder: "newfile" + allExtensions[0],
-    callback: (filename) => {
+    callback: async (filename) => {
       if (filename && filename.trim().length > 0) {
         if (!checkEnteredFilename(filename)) return;
-        if (filename.indexOf(".") < 0) {
+        if (getFilenameForPath(filename).indexOf(".") < 0) {
           filename += allExtensions[0];
+        }
+        try {
+          const builtIn = (platform.getPresets ? platform.getPresets() : []).some(preset => preset.id === filename);
+          if (builtIn || (await store.getItem(filename)) != null || current_project.getFile(filename) != null) {
+            alertError('A file with that name already exists. Choose another name or open it from the workspace.');
+            return;
+          }
+        } catch (error) {
+          alertError('Could not check the workspace. No project was created.');
+          return;
         }
         var path = filename;
         qs.newfile = '1';
@@ -670,60 +1485,289 @@ async function _createNewFile(e) {
 }
 
 function _uploadNewFile(e) {
+  if (!isEmbed && (!activeWorkspaceFs || activeWorkspaceFs.readOnly)) {
+    alertInfo('Open a writable workspace to import files.');
+    return;
+  }
   const uploadFileElem = $(`<input type="file" multiple accept="*" style="display:none">`);
   const file = uploadFileElem[0] as HTMLInputElement;
   uploadFileElem.change((e) => { handleFileUpload(file.files) });
   uploadFileElem.click();
 }
 
-// called from index.html
-function handleFileUpload(files: FileList) {
-  console.log(files);
-  var index = 0;
-  function uploadNextFile() {
-    var f = files[index++];
-    if (!f) {
-      console.log("Done uploading", index);
-      if (index > 2) {
-        alertInfo("Files uploaded.");
-        setTimeout(updateSelector, 1000); // TODO: wait for files to upload
-      } else {
-        qs.file = files[0].name;
-        bootbox.confirm({
-          message: "Open '" + DOMPurify.sanitize(qs.file) + "' as main project file?",
-          buttons: {
-            confirm: { label: "Open As New Project" },
-            cancel: { label: "Include/Link With Project Later" },
-          },
-          callback: (result) => {
-            if (result)
-              gotoNewLocation();
-            else
-              setTimeout(updateSelector, 1000); // TODO: wait for files to upload
+async function _browseProjectFiles() {
+  try {
+    cachedWorkspaces = await fetchWorkspaceList();
+    let dialog: JQuery;
+    const content = createOpenWorkspaceBrowser(cachedWorkspaces, activeWorkspaceFs?.workspaceId, {
+      onOpen: id => { dialog.modal('hide'); navigateWorkspace(id); },
+      onDuplicate: summary => { dialog.modal('hide'); duplicateWorkspace(summary); },
+      onNewWorkspace: () => { dialog.modal('hide'); openWorkspaceSettings(true); },
+    });
+    dialog = bootbox.dialog({ title: 'Open Workspace', message: content, onEscape: true,
+      buttons: { close: { label: 'Close', className: 'btn-default' } } } as any);
+    dialog.attr({ 'aria-hidden': 'false', 'aria-label': 'Open Workspace' });
+  } catch (error) {
+    alertError('Could not list workspaces: ' + escapeHTML(String(error)));
+  }
+}
+
+const openWorkspaceBrowser = _browseProjectFiles;
+
+function flushEditorChanges() {
+  if (!projectWindows) return;
+  for (const view of Object.values(projectWindows.id2window)) {
+    if (view instanceof SourceEditor) view.flushChanges();
+  }
+}
+
+async function navigateWorkspace(id: string) {
+  flushEditorChanges();
+  if (activeWorkspaceFs?.readOnly && activeWorkspaceFs.modifiedInMemory &&
+      !confirm('Discard the changes made to this read-only example? Duplicate it first to keep them.')) return;
+  try {
+    if (activeWorkspaceFs && !activeWorkspaceFs.readOnly) await activeWorkspaceFs.flushPendingWrites();
+    if (activeWorkspaceFs?.readOnly) activeWorkspaceFs.modifiedInMemory = false;
+    userPrefs.setLastWorkspace(id);
+    gotoNewLocation(false, { platform: platform_id, workspace: id });
+  } catch (error) {
+    alertError('Could not save the workspace: ' + escapeHTML(String(error)));
+  }
+}
+
+function openWorkspaceSettings(create: boolean) {
+  if (!create && (!activeWorkspaceFs || activeWorkspaceFs.readOnly)) {
+    alertInfo('Duplicate this example to change its workspace settings.');
+    return;
+  }
+  flushEditorChanges();
+  let config = activeWorkspaceFs?.config;
+  if (!create && typeof current_project.getFile('c64workspace.json') === 'string') {
+    try { config = parseWorkspaceConfig(current_project.getFile('c64workspace.json') as string); }
+    catch (error) { alertError('Fix the workspace manifest before opening settings: ' + escapeHTML(String(error))); return; }
+  }
+  const form = createWorkspaceSettingsForm({
+    mode: create ? 'create' : 'edit',
+    initialConfig: create ? undefined : config,
+    summary: create ? undefined : activeWorkspaceFs.summary,
+    existingCategories: cachedWorkspaces.map(ws => ws.category),
+    availableSourceFiles: Object.keys(current_project?.filedata || {}),
+  });
+  let dialog: JQuery;
+  dialog = bootbox.dialog({
+    title: create ? 'New Workspace' : 'Workspace Settings', message: form.element, size: 'large', onEscape: true,
+    buttons: {
+      cancel: { label: 'Cancel', className: 'btn-default' },
+      save: { label: create ? 'Create Workspace' : 'Save Settings', className: 'btn-primary', callback: () => {
+        const result = form.validateAndRead();
+        if (!result.ok) return false;
+        (async () => {
+          try {
+            if (create) {
+              const snapshot = await createServerWorkspace(result.request);
+              dialog.modal('hide');
+              await navigateWorkspace(snapshot.summary.id);
+            } else {
+              await activeWorkspaceFs.flushPendingWrites();
+              await activeWorkspaceFs.updateConfig(result.request);
+              dialog.modal('hide');
+              await navigateWorkspace(activeWorkspaceFs.workspaceId);
+            }
+          } catch (error) { alertError('Could not save workspace: ' + escapeHTML(String(error))); }
+        })();
+        return false;
+      } },
+    },
+  } as any);
+  dialog.attr({ 'aria-hidden': 'false', 'aria-label': create ? 'New Workspace' : 'Workspace Settings' });
+  dialog.on('shown.bs.modal', () => form.focusFirst());
+}
+
+function duplicateWorkspace(summary: WorkspaceSummary) {
+  flushEditorChanges();
+  const dialog = bootbox.prompt({ title: 'Duplicate Workspace', value: summary.name + ' copy', callback: async (name: string) => {
+    if (!name?.trim()) return;
+    try {
+      if (activeWorkspaceFs && !activeWorkspaceFs.readOnly) await activeWorkspaceFs.flushPendingWrites();
+      const currentCopy = activeWorkspaceFs?.workspaceId === summary.id && activeWorkspaceFs.modifiedInMemory;
+      const manifest = currentCopy ? await activeWorkspaceFs.getFileData('c64workspace.json') : null;
+      const editedConfig = typeof manifest === 'string' ? parseWorkspaceConfig(manifest) : null;
+      const snapshot = await createServerWorkspace({ name: name.trim(), category: DEFAULT_USER_WORKSPACE_CATEGORY, duplicateFrom: summary.id });
+      if (currentCopy) {
+        const target = new ServerWorkspaceFilesystem(snapshot);
+        const edits = activeWorkspaceFs.getCachedFileEntries().filter(entry => entry.data != null && entry.path !== 'c64workspace.json');
+        for (const edit of edits) await target.writeFileImmediate(edit.path, edit.data);
+        if (editedConfig) await target.updateConfig({ ...editedConfig, name: name.trim(), category: DEFAULT_USER_WORKSPACE_CATEGORY });
+        activeWorkspaceFs.modifiedInMemory = false;
+      }
+      await navigateWorkspace(snapshot.summary.id);
+    } catch (error) { alertError('Could not duplicate workspace: ' + escapeHTML(String(error))); }
+  } } as any);
+  dialog.attr({ 'aria-hidden': 'false', 'aria-label': 'Duplicate Workspace' });
+}
+
+function newWorkspaceEntry(folder: boolean) {
+  if (!activeWorkspaceFs || activeWorkspaceFs.readOnly) {
+    alertInfo('Open a writable workspace to create files or folders.');
+    return;
+  }
+  const fs = activeWorkspaceFs;
+  const form = folder ? createNewFolderForm(fs.getFolders(), selectedExplorerFolder) : createNewFileForm({
+    language: fs.config.language || inferWorkspaceLanguage(fs.config.assembler, fs.config.main),
+    toolchain: fs.config.assembler || '64tass', folders: fs.getFolders(), selectedFolder: selectedExplorerFolder,
+  });
+  let dialog: JQuery;
+  dialog = bootbox.dialog({ title: folder ? 'New Folder' : 'New File', message: form.element, onEscape: true,
+    buttons: { cancel: { label: 'Cancel', className: 'btn-default' }, create: { label: 'Create', className: 'btn-primary', callback: () => {
+      const result = form.validateAndRead();
+      if (!result.ok) return false;
+      (async () => {
+        try {
+          if ('content' in result && typeof result.content === 'string') {
+            await fs.writeFileImmediate(result.path, result.content, true);
+            current_project.updateFile(result.path, result.content);
+            refreshWindowList();
+            projectWindows.createOrShow(result.path);
+          } else {
+            await fs.createFolder(result.path);
+            selectedExplorerFolder = result.path;
+            refreshWindowList();
           }
-        });
+          dialog.modal('hide');
+        } catch (error) { alertError('Could not create entry: ' + escapeHTML(String(error))); }
+      })();
+      return false;
+    } } },
+  } as any);
+  dialog.attr({ 'aria-hidden': 'false', 'aria-label': folder ? 'New Folder' : 'New File' });
+  dialog.on('shown.bs.modal', () => form.focusFirst());
+}
+
+function deleteCurrentWorkspace() {
+  const fs = activeWorkspaceFs;
+  if (!fs || fs.readOnly) return;
+  flushEditorChanges();
+  const dialog = bootbox.confirm({ title: 'Delete Workspace?', message: 'Delete <strong>' + escapeHTML(fs.summary.name) + '</strong> and all its files? This cannot be undone.',
+    buttons: { confirm: { label: 'Delete Workspace', className: 'btn-danger' }, cancel: { label: 'Cancel' } },
+    callback: async (ok: boolean) => { if (ok) { try {
+      await fs.flushPendingWrites();
+      await deleteServerWorkspace(fs.workspaceId);
+      await navigateWorkspace('none');
+    } catch (error) { alertError('Could not delete workspace: ' + escapeHTML(String(error))); } } },
+  } as any);
+  dialog.attr({ 'aria-hidden': 'false', 'aria-label': 'Delete Workspace' });
+}
+
+function _exportFiles() {
+  const content = document.createElement('div');
+  content.className = 'export-options';
+  let dialog: JQuery;
+  const options = [
+    { title: 'Active source file', detail: 'Download the file open in the editor.', run: _downloadSourceFile },
+    { title: 'Compiled program', detail: 'Download the current C64 program (.prg or .bin).', run: _downloadROMImage },
+    { title: 'Current project (.zip)', detail: 'Download the files loaded in this project.', run: _downloadProjectZipFile },
+  ];
+  for (const option of options) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'export-option';
+    const label = document.createElement('strong');
+    label.textContent = option.title;
+    const detail = document.createElement('span');
+    detail.textContent = option.detail;
+    button.append(label, detail);
+    button.addEventListener('click', (event) => {
+      dialog.modal('hide');
+      flushEditorChanges();
+      option.run(event);
+    });
+    content.appendChild(button);
+  }
+  dialog = bootbox.dialog({
+    title: 'Export files',
+    message: content,
+    onEscape: true,
+    buttons: { close: { label: 'Close', className: 'btn-default' } },
+  } as any);
+}
+
+// called from index.html
+async function handleFileUpload(files: FileList) {
+  if (!files || !files.length) return;
+  if (activeWorkspaceFs) {
+    const fs = activeWorkspaceFs;
+    for (const file of Array.from(files)) {
+      const path = selectedExplorerFolder ? selectedExplorerFolder + '/' + file.name : file.name;
+      try {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const data = isProbablyBinary(file.name, bytes) ? bytes : byteArrayToUTF8(bytes).replace(/\r\n/g, '\n');
+        await fs.writeFileImmediate(path, data, true);
+        current_project.updateFile(path, data);
+      } catch (error) {
+        refreshWindowList();
+        alertError('Could not import ' + escapeHTML(file.name) + ': ' + escapeHTML(String(error)));
+        return;
       }
-    } else {
-      var path = f.name;
-      var reader = new FileReader();
-      reader.onload = function (e) {
-        var arrbuf = (<any>e.target).result as ArrayBuffer;
-        var data: FileData = new Uint8Array(arrbuf);
-        // convert to UTF8, unless it's a binary file
-        if (isProbablyBinary(path, data)) {
-          //gotoMainFile = false;
-        } else {
-          data = byteArrayToUTF8(data).replace('\r\n', '\n'); // convert CRLF to LF
-        }
-        // store in local forage
-        projectWindows.updateFile(path, data);
-        console.log("Uploaded " + path + " " + data.length + " bytes");
-        uploadNextFile();
-      }
-      reader.readAsArrayBuffer(f); // read as binary
+    }
+    refreshWindowList();
+    return;
+  }
+  let saved: string[];
+  try {
+    saved = (await store.keys()) || [];
+  } catch (error) {
+    alertError('Could not read the workspace. No files were imported.');
+    return;
+  }
+  const savedNames = new Set(saved);
+  const conflicts = Array.from(files).map(file => file.name)
+    .filter(name => savedNames.has(name) || current_project.getFile(name) != null);
+  if (conflicts.length) {
+    const replace = await new Promise<boolean>((resolve) => bootbox.confirm({
+      title: 'Replace existing files?',
+      message: '<p>These names already exist in the project or workspace:</p><p><strong>' +
+        conflicts.map(escapeHTML).join('<br>') + '</strong></p><p>Replacing them cannot be undone.</p>',
+      buttons: { confirm: { label: 'Replace files', className: 'btn-danger' }, cancel: { label: 'Cancel' } },
+      callback: resolve,
+    } as any));
+    if (!replace) return;
+  }
+  for (const file of Array.from(files)) {
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const data: FileData = isProbablyBinary(file.name, bytes)
+        ? bytes : byteArrayToUTF8(bytes).replace(/\r\n/g, '\n');
+      // Confirm the write before reporting success or allowing navigation.
+      await projectWindows.importFile(file.name, data);
+    } catch (error) {
+      refreshWindowList();
+      await updateSelector();
+      alertError('Could not import ' + escapeHTML(file.name) + '. Files already imported remain in the workspace.');
+      return;
     }
   }
-  if (files) uploadNextFile();
+  refreshWindowList();
+  await updateSelector();
+  if (files.length > 1) {
+    alertInfo('Files imported into the current workspace.');
+  } else {
+    const uploadedName = files[0].name;
+    bootbox.confirm({
+      title: 'File imported',
+      message: '<p><strong>' + escapeHTML(uploadedName) + '</strong> was copied into the workspace.</p>' +
+        '<p>Open it as the main file, or keep it for the current project?</p>',
+      buttons: {
+        confirm: { label: 'Open as project' },
+        cancel: { label: 'Keep in workspace' },
+      },
+      callback: (result) => {
+        if (result) {
+          qs.file = uploadedName;
+          gotoNewLocation();
+        }
+      },
+    });
+  }
 }
 
 async function _openLocalDirectory(e) {
@@ -817,7 +1861,7 @@ async function getLocalFilesystem(repoid: string): Promise<ProjectFilesystem> {
 }
 
 export function getCurrentMainFilename(): string {
-  return getFilenameForPath(current_project.mainPath);
+  return getFilenameForPath(current_project?.mainPath || '');
 }
 
 export function getCurrentEditorFilename(): string {
@@ -837,16 +1881,21 @@ function _revertFile(e) {
         else alertError("Can only revert built-in examples.");
         return;
       }
-      bootbox.confirm("Reset '" + DOMPurify.sanitize(fn) + "' to default?", (ok) => {
-        if (ok) {
-          if (isBinary) {
-            wnd.setData(data as Uint8Array);
-            current_project.updateFile(fn, data as Uint8Array);
-          } else {
-            wnd.setText(data as string);
+      bootbox.confirm({
+        title: 'Revert example?',
+        message: '<p>Restore <strong>' + escapeHTML(fn) + '</strong> to its original contents?</p><p>Local edits to this file will be lost.</p>',
+        buttons: { confirm: { label: 'Revert file', className: 'btn-danger' }, cancel: { label: 'Cancel' } },
+        callback: (ok) => {
+          if (ok) {
+            if (isBinary) {
+              wnd.setData(data as Uint8Array);
+              current_project.updateFile(fn, data as Uint8Array);
+            } else {
+              wnd.setText(data as string);
+            }
           }
-        }
-      });
+        },
+      } as any);
     }, isBinary ? 'arraybuffer' : 'text');
   } else {
     alertError("Cannot revert the active window. Please choose a text file.");
@@ -854,48 +1903,108 @@ function _revertFile(e) {
 }
 
 function _deleteFile(e) {
+  if (activeWorkspaceFs) {
+    const fs = activeWorkspaceFs;
+    flushEditorChanges();
+    const fn = projectWindows.getActiveID();
+    if (fs.readOnly || !fn || fn === current_project.mainPath || fn === 'c64workspace.json' || current_project.getFile(fn) == null) {
+      alertError('Choose a writable file other than the startup file or workspace manifest.');
+      return;
+    }
+    bootbox.confirm({ title: 'Delete File?', message: 'Delete <strong>' + escapeHTML(fn) + '</strong>? This cannot be undone.',
+      callback: async (ok: boolean) => { if (ok) { try {
+         await fs.deleteEntry(fn);
+         delete current_project.filedata[fn];
+         searchService.onFileRemoved(fn);
+        refreshWindowList();
+        projectWindows.createOrShow(current_project.mainPath);
+      } catch (error) { alertError('Could not delete file: ' + escapeHTML(String(error))); } } },
+    } as any);
+    return;
+  }
   var wnd = projectWindows.getActive();
-  if (wnd && wnd.getPath) {
+  if (wnd && wnd.getPath && current_project.getFile(projectWindows.getActiveID()) != null) {
     var fn = projectWindows.getActiveID();
-    bootbox.confirm("Delete '" + DOMPurify.sanitize(fn) + "'?", (ok) => {
-      if (ok) {
-        store.removeItem(fn).then(() => {
-          // if we delete what is selected
-          if (qs.file == fn) {
-            userPrefs.unsetLastPreset();
-            gotoNewLocation();
-          } else {
-            updateSelector();
-            alertInfo("Deleted " + fn);
-          }
-        });
-      }
-    });
+    bootbox.confirm({
+      title: 'Remove workspace file?',
+      message: '<p>Remove <strong>' + escapeHTML(fn) + '</strong> from this workspace?</p>' +
+        '<p>Local changes cannot be recovered. Built-in examples remain available.</p>',
+      buttons: { confirm: { label: 'Remove file', className: 'btn-danger' }, cancel: { label: 'Cancel' } },
+      callback: (ok) => {
+        if (ok) {
+          store.removeItem(fn).then(() => {
+            if (qs.file == fn) {
+              userPrefs.unsetLastPreset();
+              gotoNewLocation();
+            } else {
+               delete current_project.filedata[fn];
+               searchService.onFileRemoved(fn);
+              refreshWindowList();
+              window.location.hash = '#' + encodeURIComponent(current_project.mainPath);
+              updateSelector();
+              alertInfo('Removed ' + escapeHTML(fn) + ' from the workspace.');
+            }
+          });
+        }
+      },
+    } as any);
   } else {
     alertError("Cannot delete the active window.");
   }
 }
 
 function _renameFile(e) {
+  if (activeWorkspaceFs) {
+    const fs = activeWorkspaceFs;
+    flushEditorChanges();
+    const fn = projectWindows.getActiveID();
+    if (fs.readOnly || !fn || current_project.getFile(fn) == null || fn === 'c64workspace.json') {
+      alertError('Choose a writable file other than the workspace manifest.');
+      return;
+    }
+    bootbox.prompt({ title: 'Rename file', value: fn, callback: async (next: string) => {
+      if (!next || next === fn || !checkEnteredFilename(next)) return;
+      try {
+        await fs.renameEntry(fn, next);
+        await navigateWorkspace(fs.workspaceId);
+      } catch (error) { alertError('Could not rename file: ' + escapeHTML(String(error))); }
+    } } as any);
+    return;
+  }
   var wnd = projectWindows.getActive();
-  if (wnd && wnd.getPath && current_project.getFile(wnd.getPath())) {
+  if (wnd && wnd.getPath && current_project.getFile(wnd.getPath()) != null) {
     var fn = projectWindows.getActiveID();
     bootbox.prompt({
-      title: "Rename '" + DOMPurify.sanitize(fn) + "' to?",
+      title: "Rename file<br><span class='dialog-help'>References in other files are not changed.</span>",
       value: fn,
-      callback: (newfn) => {
+      callback: async (newfn) => {
         var data = current_project.getFile(wnd.getPath());
-        if (newfn && newfn != fn && data) {
+        if (newfn && newfn != fn && data != null) {
           if (!checkEnteredFilename(newfn)) return;
-          store.removeItem(fn).then(() => {
-            return store.setItem(newfn, data);
-          }).then(() => {
+          try {
+            const builtIn = (platform.getPresets ? platform.getPresets() : []).some(preset => preset.id === newfn);
+            if (builtIn || (await store.getItem(newfn)) != null || current_project.getFile(newfn) != null) {
+              alertError('A file with that name already exists. Choose another name.');
+              return;
+            }
+            // Write the new file before removing the old one; a failed write
+            // must never discard the existing contents.
+            await store.setItem(newfn, data);
+            await store.removeItem(fn);
             updateSelector();
-            alert("Renamed " + fn + " to " + newfn); // need alert() so it pauses
             if (fn == current_project.mainPath) {
               reloadProject(newfn);
+            } else {
+               delete current_project.filedata[fn];
+               searchService.onFileRemoved(fn);
+              current_project.updateFile(newfn, data);
+              refreshWindowList();
+              window.location.hash = '#' + encodeURIComponent(newfn);
+              alertInfo('File renamed. Update any references to the old name.');
             }
-          });
+          } catch (error) {
+            alertError('Could not rename the file. Check the workspace before trying again.');
+          }
         }
       }
     });
@@ -996,7 +2105,7 @@ function updatePresetFilterMenu(filters: PresetFilter[], selected: string) {
   menu.show();
   const filtering = selected != PRESET_FILTER_ALL;
   button.toggleClass("filtering", filtering)
-    .attr('title', filtering ? 'Filter Projects (Filtering by ' + getPresetFilterLabel(filters, selected) + ')' : 'Filter Projects');
+    .attr('title', filtering ? 'Filter Workspaces (Filtering by ' + getPresetFilterLabel(filters, selected) + ')' : 'Filter Workspaces');
   const ul = $("#presetFilterList").empty();
   for (const filter of filters) {
     const link = $('<a class="dropdown-item" href="javascript:void(0)">')
@@ -1019,6 +2128,42 @@ function selectPresetFilter(key: string) {
 
 async function updateSelector() {
   var sel = $("#preset_select").empty();
+  const showBuiltIn = loadSettings().showBuiltInExamples !== false;
+  if (!isEmbed && !isElectron) {
+    try { cachedWorkspaces = await fetchWorkspaceList(); }
+    catch (error) {
+      sel.append($('<option>').val('none').text('Workspace server unavailable')).css('visibility', 'visible');
+      return;
+    }
+    const filterableWorkspaces = showBuiltIn
+      ? cachedWorkspaces
+      : cachedWorkspaces.filter(ws => ws.scope !== 'examples');
+    const filters = getWorkspaceCategoryFilters(filterableWorkspaces);
+    if (selectedPresetFilter == null) selectedPresetFilter = userPrefs.getPresetFilter();
+    selectedPresetFilter = resolvePresetFilter(filters, selectedPresetFilter);
+    const filter = isPresetFilterAvailable() ? selectedPresetFilter : PRESET_FILTER_ALL;
+    if (isPresetFilterAvailable() && filterableWorkspaces.length > 0) {
+      updatePresetFilterMenu(filters, selectedPresetFilter);
+    } else {
+      $('#preset_filter_menu').hide();
+    }
+    if (!activeWorkspaceFs) sel.append($('<option>').val('none').text('No workspace open'));
+    const groups = new Map<string, JQuery>();
+    for (const ws of cachedWorkspaces) {
+      const isActiveWs = ws.id === activeWorkspaceFs?.workspaceId;
+      if (!showBuiltIn && ws.scope === 'examples' && !isActiveWs) continue;
+      if (filter !== PRESET_FILTER_ALL && ws.category !== filter && !isActiveWs) continue;
+      let group = groups.get(ws.category);
+      if (!group) { group = $('<optgroup>').attr('label', ws.category).appendTo(sel); groups.set(ws.category, group); }
+      group.append($('<option>').val(ws.id).text(ws.name));
+    }
+    if (sel.find('option').length === 0) {
+      sel.append($('<option>').val('none').text('No user workspaces'));
+    }
+    sel.val(activeWorkspaceFs?.workspaceId || 'none').css('visibility', 'visible');
+    sel.off('change').change(function () { const id = String($(this).val()); if (id !== 'none') navigateWorkspace(id); });
+    return;
+  }
   const PRESETS = platform.getPresets ? platform.getPresets() : [];
   current_preset = PRESETS.find(preset => preset.id == current_project.mainPath);
   if (!repo_id) {
@@ -1049,7 +2194,7 @@ async function updateSelector() {
       populateRepos(sel, repos, groupLabel || 'Repositories');
     }
     let foundFiles = {};
-    if (all || PRESETS.some(preset => preset.category == filter)) {
+    if (showBuiltIn && (all || PRESETS.some(preset => preset.category == filter))) {
       foundFiles = populateExamples(sel, filter, groupLabel);
     }
     if (all || filter == PRESET_FILTER_LOCAL_FILES) {
@@ -1100,30 +2245,42 @@ function getErrorElement(err: WorkerError) {
 function hideErrorAlerts() {
   $("#error_alert").hide();
   errorWasRuntime = false;
+  if (bottomPanelView) {
+    bottomPanelView.clearRuntimeProblems();
+  }
 }
 
 function showErrorAlert(errors: WorkerError[], runtime: boolean) {
+  errorWasRuntime = runtime;
+  if (!isEmbed && bottomPanelView) {
+    $("#error_alert").hide();
+    if (runtime) {
+      bottomPanelView.setRuntimeProblems(errors, { reveal: true });
+      for (const err of errors.slice(0, 5)) {
+        bottomPanelView.appendOutput({
+          channel: 'ide',
+          source: 'Runtime',
+          message: err.msg,
+          level: 'error',
+        });
+      }
+    } else {
+      bottomPanelView.setBuildProblems(errors, { revealOnErrors: true });
+    }
+    return;
+  }
   var div = $("#error_alert_msg").empty();
   for (var err of errors.slice(0, 10)) {
     div.append(getErrorElement(err));
   }
   $("#error_alert").show();
-  errorWasRuntime = runtime;
-  // status chip: click jumps to first error that has an openable path
-  var jumpErr = errors.find((err) => err.path != null);
-  var fn;
-  if (jumpErr && projectWindows.isWindow(jumpErr.path == getCurrentMainFilename() ? current_project.mainPath : jumpErr.path)) {
-    fn = () => { jumpToError(jumpErr); };
-  }
 }
 
 function showExceptionAsError(err, msg: string) {
   if (msg != null) {
     var werr: WorkerError = { msg: msg, line: 0 };
     if (err instanceof EmuHalt && err.$loc) {
-      werr = Object.create(err.$loc);
-      werr.msg = msg;
-      console.log(werr);
+      werr = { ...err.$loc, msg };
     }
     showErrorAlert([werr], true);
   }
@@ -1133,16 +2290,36 @@ function showExceptionAsError(err, msg: string) {
 var lastWarnings: WorkerError[] | null = null;
 
 async function setCompileOutput(data: WorkerResult) {
-  if ('uppercaseOnly' in data) {
+  if (data && 'uppercaseOnly' in data) {
     setUppercaseOnly(data.uppercaseOnly);
   }
+  if (bottomPanelView && data && 'stdio' in data && data.stdio && data.stdio.length > 0) {
+    bottomPanelView.appendToolStdio(data.stdio);
+  }
   // errors? mark them in editor
-  if ('errors' in data && data.errors.length > 0) {
+  if (data && 'errors' in data && data.errors.length > 0) {
     toolbar.addClass("has-errors");
     projectWindows.setErrors(data.errors);
     refreshWindowList(); // to make sure windows are created for showErrorAlert()
-    // warnings only get gutter markers; a tool that failed with nothing but warnings still shows them
-    showErrorAlert(hasErrors(data.errors) ? data.errors.filter((e) => e.severity !== 'warning') : data.errors, false);
+    if (bottomPanelView) {
+      bottomPanelView.clearRuntimeProblems();
+      bottomPanelView.setBuildProblems(data.errors, { revealOnErrors: true });
+      const errCount = data.errors.filter((e) => e.severity !== 'warning').length || data.errors.length;
+      const errLabel = errCount === 1 ? '1 errore' : `${errCount} errori`;
+      bottomPanelView.appendOutput({
+        channel: 'ide',
+        source: 'IDE',
+        message: `Compilazione fallita su ${current_project.mainPath || 'progetto'} (${errLabel}).`,
+        level: 'error',
+      });
+    }
+    if (isEmbed) {
+      // warnings only get gutter markers; a tool that failed with nothing but warnings still shows them
+      showErrorAlert(hasErrors(data.errors) ? data.errors.filter((e) => e.severity !== 'warning') : data.errors, false);
+    } else {
+      $("#error_alert").hide();
+      errorWasRuntime = false;
+    }
   } else {
     toolbar.removeClass("has-errors"); // may be added in next callback
     projectWindows.setErrors(null);
@@ -1160,14 +2337,30 @@ async function setCompileOutput(data: WorkerResult) {
     // process symbol map
     platform.debugSymbols = new DebugSymbols(data.symbolmap, data.debuginfo, data.symbolsizes);
     compparams = data.params;
+    const d64Entry = data.artifacts?.entries?.find((e) => e.format === 'd64' && e.valid && e.data instanceof Uint8Array);
+    let diskChanged = false;
+    if (typeof (platform as any).setDiskImage === 'function') {
+      diskChanged = (platform as any).setDiskImage(d64Entry ? (d64Entry.data as Uint8Array) : null, d64Entry?.filename);
+      if (bottomPanelView) {
+        (platform as any).onFallbackNotice = (message: string) => {
+          bottomPanelView.appendOutput({ channel: 'ide', source: 'Runtime', message, level: 'info' });
+        };
+      }
+      const wsRom1541 = current_project?.getFile('1541.rom');
+      if (wsRom1541 instanceof Uint8Array && platform.loadBIOS) {
+        platform.loadBIOS('1541.rom', wsRom1541);
+      }
+    }
     // load ROM
     var rom = data.output;
+    var romUnchanged = false;
     if (rom != null) {
-      if (current_output && arrayCompare(rom, current_output)) {
+      if (current_output && arrayCompare(rom, current_output) && !diskChanged) {
+        romUnchanged = true;
         console.log("unchanged, skipping loadROM");
       } else {
         try {
-          clearBreakpoint(); // so we can replace memory (TODO: change toolbar btn)
+          clearBreakpoint();
           _resetRecording();
           await platform.loadROM(getCurrentPresetTitle(), rom, data.origin);
           current_output = rom;
@@ -1176,6 +2369,8 @@ async function setCompileOutput(data: WorkerResult) {
           // C64, say) would race past them before anything else re-armed
           if (!userPaused) {
             if (bpStore.getEnabled().length == 0 || !armBreakpoints()) _resume();
+          } else if (platform.isRunning()) {
+            platform.pause();
           }
           writeOutputROMFile();
         } catch (e) {
@@ -1188,8 +2383,55 @@ async function setCompileOutput(data: WorkerResult) {
         }
       }
     }
-    // update all windows (listings)
+    // update all windows, generated build files and artifacts dock
     refreshWindowList();
+    current_project.iterateGeneratedFiles((gf) => {
+      const wnd = projectWindows.id2window[gf.path];
+      if (wnd instanceof BinaryFileView && gf.data instanceof Uint8Array) {
+        wnd.setData(gf.data);
+      } else if (wnd instanceof GeneratedTextView) {
+        wnd.refresh(false);
+      }
+    });
+    if (artifactsDockView) {
+      artifactsDockView.refresh(false);
+    }
+    if (bottomPanelView) {
+      const buildAndContractProblems: BottomPanelProblem[] = (lastWarnings || []).map((w) => ({
+        ...w,
+        source: 'build',
+      }));
+      if (data.artifacts && data.artifacts.entries) {
+        const outDir = (data.artifacts.outputDir || 'build').replace(/^\/+|\/+$/g, '') || 'build';
+        for (const entry of data.artifacts.entries) {
+          if (!entry.valid) {
+            buildAndContractProblems.push({
+              path: `${outDir}/${entry.filename}`,
+              line: 0,
+              msg: entry.validationError || `Artefatto ${entry.filename} non valido.`,
+              severity: 'error',
+              source: 'contract',
+            });
+          }
+        }
+      }
+      const hasContractError = buildAndContractProblems.some((p) => p.severity !== 'warning');
+      bottomPanelView.setBuildProblems(buildAndContractProblems, { revealOnErrors: hasContractError });
+      if (!romUnchanged && rom != null) {
+        const byteLen = rom instanceof Uint8Array ? rom.byteLength : 0;
+        const artCount = data.artifacts ? data.artifacts.entries.length : 0;
+        const artWord = artCount === 1 ? '1 artefatto' : `${artCount} artefatti`;
+        const artNote = data.artifacts
+          ? `, ${artWord} in ${data.artifacts.outputDir || 'build'}/`
+          : '';
+        bottomPanelView.appendOutput({
+          channel: 'ide',
+          source: 'IDE',
+          message: `Compilazione completata: ${current_project.mainPath || 'ROM'} (${byteLen} B${artNote}).`,
+          level: 'success',
+        });
+      }
+    }
     projectWindows.refresh(false);
     // updating a listing clears the editor's markers, so mark the warnings again
     projectWindows.refreshErrors();
@@ -1218,45 +2460,17 @@ async function loadBIOSFromProject() {
 }
 
 function hideDebugInfo() {
-  var meminfo = $("#mem_info");
-  meminfo.hide();
-  lastDebugInfo = null;
+  // [c64lp] the #mem_info element was removed (index.html): internal state
+  // lives in the Sonde "Stato interno" panel — nothing to hide here anymore
 }
 
 function showDebugInfo(state?) {
-  if (!isDebuggable(platform)) return;
-  var meminfo = $("#mem_info");
-  var meminfomsg = $("#mem_info_msg");
-  var allcats = platform.getDebugCategories();
-  if (allcats && !debugCategory)
-    debugCategory = allcats[0];
-  var s = state && platform.getDebugInfo(debugCategory, state);
-  if (typeof s === 'string') {
-    var hs = lastDebugInfo ? highlightDifferences(lastDebugInfo, s) : s;
-    meminfo.show();
-    meminfomsg.html(hs);
-    var catspan = $('<div class="mem_info_links">');
-    var addCategoryLink = (cat: string) => {
-      var catlink = $('<a>' + cat + '</a>');
-      if (cat == debugCategory)
-        catlink.addClass('selected');
-      catlink.click((e) => {
-        debugCategory = cat;
-        lastDebugInfo = null;
-        showDebugInfo(lastDebugState);
-      });
-      catspan.append(catlink);
-      catspan.append('<span> </span>');
-    }
-    for (var cat of allcats) {
-      addCategoryLink(cat);
-    }
-    meminfomsg.append('<br>');
-    meminfomsg.append(catspan);
-    lastDebugInfo = s;
-  } else {
-    hideDebugInfo();
-  }
+  // [c64lp] Wave 2B/5: this fork is C64-only (PLATFORMS = c64, c64.wasm,
+  // c64.vc64), and the internal state (CPU/CIA/VIC/SID/...) lives in the
+  // Sonde menu as the "Stato interno" panel (#c64state), which reads the same
+  // platform.getDebugInfo() categories — so the raw mem_info blob under the
+  // emulator screen is dead code and stays hidden
+  hideDebugInfo();
 }
 
 function setDebugButtonState(btnid: string, btnstate: string) {
@@ -1269,9 +2483,10 @@ function setDebugButtonState(btnid: string, btnstate: string) {
 
 function jumpToError(err: WorkerError) {
   var path = err.path == getCurrentMainFilename() ? current_project.mainPath : err.path;
-  if (!projectWindows.isWindow(path)) return;
+  if (!path || !projectWindows.isWindow(path)) return;
+  lastViewClicked = path;
   var wnd = projectWindows.createOrShow(path);
-  if (wnd instanceof SourceEditor) {
+  if (wnd instanceof SourceEditor && err.line > 0) {
     wnd.navigateToLine(err.line);
   }
 }
@@ -1620,8 +2835,7 @@ export function armBreakpoints(): boolean {
     if (rbps.some(r => r.condFn)) console.log("breakpoints: conditions not supported on this platform");
     platform.runToPC([...targets.keys()]);
   } else if (platform.runEval) {
-    // platform has neither helper (e.g. vcs, which wraps its own emulator
-    // core's debug API directly) -- fall back to a hand-rolled matcher,
+    // platforms without direct CPU controls fall back to a hand-rolled matcher,
     // same as the plain runToPC() function below does in this case
     platform.runEval((c) => {
       const epc = c.EPC != null ? c.EPC : c.PC;
@@ -1881,8 +3095,6 @@ function _addIncludeFile() {
     addFileToProject("Verilog", ".v", (s) => { return '`include "' + s + '"' });
   else if (tool == 'wiz')
     addFileToProject("Include", ".wiz", (s) => { return 'import "' + s + '";' });
-  else if (tool == 'ecs')
-    addFileToProject("Include", ".ecs", (s) => { return 'import "' + s + '"' });
   else if (tool == 'acme')
     addFileToProject("Include", ".acme", (s) => { return '!src "' + s + '"' });
   else if (tool == 'xa')
@@ -1921,60 +3133,125 @@ function setupDebugControls() {
   uitoolbar.add('F8', 'Pause/Resume', '', togglePauseResume);
   // F1: context-sensitive help for the active view (editor/tool/platform)
   uitoolbar.add('F1', 'Help', '', showContextHelp);
+  // [c64lp] Wave 2B: raster/sprite overlay toggle on the top toolbar (above the
+  // emulator screen), so clicking it never steals focus from the emulator controls
+  if (platform_id && platform_id.indexOf('c64') === 0) {
+    const ovBtn = uitoolbar.add('', 'Sprite/raster overlay', 'glyphicon-th', () => {
+      const p: any = platform;
+      p.c64lpOverlayOn = !p.c64lpOverlayOn;
+      ovBtn.toggleClass('active', !!p.c64lpOverlayOn).attr('aria-pressed', p.c64lpOverlayOn ? 'true' : 'false');
+      const ctx = (window as any).__c64lpCtx as C64PanelContext | undefined;
+      if (ctx) ctx.overlayOn = !!p.c64lpOverlayOn;
+    });
+    ovBtn.prop('id', 'c64lp_overlay_toggle').attr('aria-pressed', 'false');
+  }
   if (platform.restartAtPC) {
     uitoolbar.add('mod+shift+a', 'Restart at Cursor', 'glyphicon-play-circle', restartAtCursor).prop('id', 'dbg_restartatline');
   }
   uitoolbar.newGroup();
   uitoolbar.grp.prop('id', 'debug_bar');
-  if (platform.runEval) {
-    uitoolbar.add('mod+shift+d', 'Reset and Debug', 'glyphicon-fast-backward', resetAndDebug).prop('id', 'dbg_restart');
-  }
-  if (platform.stepBack) {
-    uitoolbar.add('mod+shift+j', 'Step Backwards', 'glyphicon-step-backward', runStepBackwards).prop('id', 'dbg_stepback');
-  }
-  if (platform.step) {
-    uitoolbar.add('mod+shift+l', 'Single Step', 'glyphicon-step-forward', singleStep).prop('id', 'dbg_step');
-  }
-  if (platform.stepOver) {
-    uitoolbar.add('mod+shift+k', 'Step Over', 'glyphicon-hand-right', stepOver).prop('id', 'dbg_stepover');
-  }
-  if (platform.runUntilReturn) {
-    uitoolbar.add('mod+shift+i', 'Step Out of Subroutine', 'glyphicon-hand-up', runUntilReturn).prop('id', 'dbg_stepout');
-  }
-  if (platform.runToVsync) {
-    uitoolbar.add('mod+shift+x', 'Next Frame/Interrupt', 'glyphicon-forward', singleFrameStep).prop('id', 'dbg_tovsync');
-  }
-  if ((platform.runEval || platform.runToPC) && !platform_id.startsWith('verilog')) {
-    uitoolbar.add('mod+shift+y', 'Run To Line', 'glyphicon-save', runToCursor).prop('id', 'dbg_toline');
-  }
-  uitoolbar.newGroup();
-  uitoolbar.grp.prop('id', 'xtra_bar');
-  uitoolbar.add('mod+shift+f', 'Search', 'glyphicon-search', openSearchDialog).prop('id', 'dbg_search');
+  const UNSUPPORTED_STEP_HINT =
+    'Requires cycle-stepped debugging; switch to Commodore 64 (Chips) in the PLATFORMS menu.';
+  uitoolbar.add(
+    'mod+shift+d',
+    'Reset and Debug',
+    'glyphicon-fast-backward',
+    platform.runEval ? resetAndDebug : null,
+    platform.runEval ? undefined : UNSUPPORTED_STEP_HINT
+  ).prop('id', 'dbg_restart');
+  uitoolbar.add(
+    'mod+shift+j',
+    'Step Backwards',
+    'glyphicon-step-backward',
+    platform.stepBack ? runStepBackwards : null,
+    platform.stepBack ? undefined : UNSUPPORTED_STEP_HINT
+  ).prop('id', 'dbg_stepback');
+  uitoolbar.add(
+    'mod+shift+l',
+    'Single Step',
+    'glyphicon-step-forward',
+    platform.step ? singleStep : null,
+    platform.step ? undefined : UNSUPPORTED_STEP_HINT
+  ).prop('id', 'dbg_step');
+  uitoolbar.add(
+    'mod+shift+k',
+    'Step Over',
+    'glyphicon-hand-right',
+    platform.stepOver ? stepOver : null,
+    platform.stepOver ? undefined : UNSUPPORTED_STEP_HINT
+  ).prop('id', 'dbg_stepover');
+  uitoolbar.add(
+    'mod+shift+i',
+    'Step Out of Subroutine',
+    'glyphicon-hand-up',
+    platform.runUntilReturn ? runUntilReturn : null,
+    platform.runUntilReturn ? undefined : UNSUPPORTED_STEP_HINT
+  ).prop('id', 'dbg_stepout');
+  uitoolbar.add(
+    'mod+shift+x',
+    'Next Frame/Interrupt',
+    'glyphicon-forward',
+    platform.runToVsync ? singleFrameStep : null,
+    platform.runToVsync ? undefined : UNSUPPORTED_STEP_HINT
+  ).prop('id', 'dbg_tovsync');
+  const canRunToLine = Boolean((platform.runEval || platform.runToPC) && !platform_id.startsWith('verilog'));
+  uitoolbar.add(
+    'mod+shift+y',
+    'Run To Line',
+    'glyphicon-save',
+    canRunToLine ? runToCursor : null,
+    canRunToLine ? undefined : UNSUPPORTED_STEP_HINT
+  ).prop('id', 'dbg_toline');
+  // Global Search shortcut; visual button lives in #tools_bar
+  uitoolbar.add('mod+shift+f', 'Search', '', openSearchDialog);
+  setupToolsBar();
   // add menu clicks
   $(".dropdown-menu").collapse({ toggle: false });
-  $("#item_new_file").click(_createNewFile);
-  $("#item_upload_file").click(_uploadNewFile);
-  $("#item_open_directory").click(_openLocalDirectory);
-  $("#item_github_login").click(_loginToGithub);
-  $("#item_github_logout").click(_logoutOfGithub);
-  $("#item_github_import").click(_importProjectFromGithub);
-  $("#item_github_publish").click(_publishProjectToGithub);
-  $("#item_github_push").click(_pushProjectToGithub);
-  $("#item_github_pull").click(_pullProjectFromGithub);
-  $("#item_repo_delete").click(_removeRepository);
+  $("#item_new_workspace").click(() => openWorkspaceSettings(true));
+  $("#item_open_workspace").click(openWorkspaceBrowser);
+  // [c64lp] collapse/expand the left file explorer
+  $("#sidebar_collapse").click(() => {
+    const collapsed = document.body.classList.toggle("sidebar-collapsed");
+    $("#sidebar_collapse").attr("aria-pressed", collapsed ? "true" : "false");
+  });
+  $("#item_workspace_settings, #sidebar_workspace_settings").click(() => openWorkspaceSettings(false));
+  $("#item_duplicate_workspace").click(() => { if (activeWorkspaceFs) duplicateWorkspace(activeWorkspaceFs.summary); });
+  $("#item_close_workspace").click(() => navigateWorkspace('none'));
+  $("#item_delete_workspace").click(deleteCurrentWorkspace);
+  $("#item_new_file, #sidebar_new_file").click(() => newWorkspaceEntry(false));
+  $("#item_new_folder, #sidebar_new_folder").click(() => newWorkspaceEntry(true));
+  $("#item_export_files").click(_exportFiles);
+  $("#item_upload_file, #sidebar_upload_file").click(_uploadNewFile);
+  $("#item_retry_saves").click(async () => {
+    if (!activeWorkspaceFs || activeWorkspaceFs.readOnly) return;
+    try { flushEditorChanges(); await activeWorkspaceFs.retryPendingWrites(); alertInfo('Pending saves completed.'); }
+    catch (error) { alertError('Could not retry saves: ' + escapeHTML(String(error))); }
+  });
   $("#item_share_file").click(_shareEmbedLink);
   $("#item_reset_file").click(_revertFile);
   $("#item_rename_file").click(_renameFile);
   $("#item_delete_file").click(_deleteFile);
+  $("#item_set_main_file").click(async () => {
+    const fs = activeWorkspaceFs;
+    const file = projectWindows.getActiveID();
+    if (!fs || fs.readOnly || !file || file === 'c64workspace.json' || current_project.getFile(file) == null) return;
+    try {
+      flushEditorChanges();
+      await fs.flushPendingWrites();
+      const raw = current_project.getFile('c64workspace.json');
+      const config = typeof raw === 'string' ? parseWorkspaceConfig(raw) : fs.config;
+      await fs.updateConfig({ ...config, main: file });
+      await navigateWorkspace(fs.workspaceId);
+    } catch (error) { alertError('Could not set startup file: ' + escapeHTML(String(error))); }
+  });
   $("#item_download_rom").click(_downloadROMImage);
   $("#item_download_file").click(_downloadSourceFile);
-  $("#item_download_zip").click(_downloadProjectZipFile);
+  $("#item_download_zip").click(e => { flushEditorChanges(); return _downloadProjectZipFile(e); });
   if (platform.getDebugSymbolFile) {
     $("#item_download_sym").click(_downloadSymFile);
   } else {
     $("#item_download_sym").hide();
   }
-  $("#item_download_allzip").click(_downloadAllFilesZipFile);
   $("#item_record_video").click(_recordVideo);
   if (_getCassetteFunction())
     $("#item_export_cassette").click(_downloadCassetteFile);
@@ -1989,18 +3266,32 @@ function setupDebugControls() {
   $("#item_addfile_include").click(_addIncludeFile);
   $("#item_addfile_link").click(_addLinkFile);
   $("#item_request_persist").click(() => requestPersistPermission(true, false));
-  $("#item_settings").click(openSettings);
+  $("#item_settings").click(() => {
+    let wsCfg = activeWorkspaceFs?.config || null;
+    if (current_project && typeof current_project.getFile('c64workspace.json') === 'string') {
+      try { wsCfg = parseWorkspaceConfig(current_project.getFile('c64workspace.json') as string); } catch {}
+    }
+    openSettings({
+      activePlatformId: platform_id,
+      workspaceConfig: wsCfg,
+      workspaceName: activeWorkspaceFs?.summary?.name || wsCfg?.name || null,
+      workspaceReadOnly: Boolean(activeWorkspaceFs?.readOnly),
+      onOpenWorkspaceSettings: () => openWorkspaceSettings(false),
+      onOpenToolVersions: () => openToolVersions(),
+    });
+  });
   updateDebugWindows();
-  // code analyzer?
-  if (platform.newCodeAnalyzer) {
-    uitoolbar.add(null, 'Analyze CPU Timing', 'glyphicon-time', traceTiming);
-  }
-  if (platform.startProbing) {
-    uitoolbar.add(null, 'Highlight Executed Lines', 'glyphicon-fire', _toggleTraceLines).prop('id', 'dbg_tracelines');
-  }
   // setup replay slider
   if (platform.setRecorder && platform.advance) {
     setupReplaySlider();
+  } else {
+    uitoolbar.add(
+      'mod+shift+e',
+      'Start/Stop Replay Recording',
+      'glyphicon-record',
+      null,
+      UNSUPPORTED_STEP_HINT
+    ).prop('id', 'dbg_record');
   }
   // help menu items
   if (platform.showHelp) {
@@ -2011,17 +3302,27 @@ function setupDebugControls() {
   }
   // tool help (one entry per tool this platform can build with)
   showToolHelp();
-  // internal IDE help (markdown docs shipped with the IDE)
+  // internal IDE help & C64 reference in the right pane
   {
-    let { li } = newDropdownListItem('#help', 'IDE Help');
+    let { li: refLi, a: refA } = newDropdownListItem('#reference', 'C64 Reference');
+    $(refA).click((e) => {
+      e.preventDefault();
+      openReferenceInRightPane();
+    });
+    $("#help_menu").prepend(refLi);
+
+    let { li, a } = newDropdownListItem('#help', 'IDE Wiki & Docs');
+    $(a).click((e) => {
+      e.preventDefault();
+      openHelpInRightPane('index');
+    });
     $("#help_menu").prepend(li);
   }
   // all toolchain versions
   $("#item_tool_versions").click(openToolVersions);
 }
 
-// F1: open the help topic that matches whatever is focused right now.
-// Going through the hash means Back returns to the previous view.
+// F1: open the help topic that matches whatever is focused right now in the right pane.
 function showContextHelp() {
   if (!projectWindows) return;
   // widgets embedded outside ProjectWindows (e.g. the Verilog waveform
@@ -2029,19 +3330,14 @@ function showContextHelp() {
   var elId = elementHelpTopicForFocus();
   var isEditor = projectWindows.getActive() instanceof SourceEditor;
   var id = elId || helpTopicForView(projectWindows.getActiveID(), isEditor);
-  var hash = '#help/' + id;
-  if (window.location.hash === hash) {
-    projectWindows.createOrShow(hash);
-  } else {
-    window.location.hash = hash;
-  }
+  openHelpInRightPane(id);
 }
 
 // Show the IDE's own version (from package.json) in the About menu.
 function showAppVersion() {
   var label = getAppVersionLabel();
   if (!label) return;
-  $("#item_app_version").text("8bitworkshop " + label).show();
+  $("#item_app_version").text("C64 Workshop " + label).show();
 }
 
 function openToolVersions() {
@@ -2215,13 +3511,12 @@ function setupReplaySlider() {
 async function showWelcomeMessage() {
   if (userPrefs.shouldCompleteTour()) {
     await loadScript('lib/bootstrap-tourist.js');
-    var is_vcs = platform_id.startsWith('vcs');
     var steps = [
       {
         element: "#platformsMenuButton",
         placement: 'right',
         title: "Platform Selector",
-        content: "You're currently on the \"<b>" + platform_id + "</b>\" platform. You can choose a different one from the menu."
+        content: "You're currently using the \"<b>" + platform_id + "</b>\" Commodore 64 emulator. You can choose another C64 implementation from the menu."
       },
       {
         element: "#preset_select",
@@ -2231,8 +3526,7 @@ async function showWelcomeMessage() {
       {
         element: "#workspace",
         title: "Code Editor",
-        content: is_vcs ? "Type your 6502 assembly code into the editor, and it'll be assembled in real-time."
-          : "Type your source code into the editor, and it'll be compiled in real-time."
+        content: "Type C or 6502 assembly code into the editor, and it will be built in real time."
       },
       {
         element: "#emulator",
@@ -2253,8 +3547,8 @@ async function showWelcomeMessage() {
       },
       {
         element: "#sidebar",
-        title: "Sidebar",
-        content: "Pull right to expose the sidebar. It lets you switch between source files, view assembly listings, and use other tools like Disassembler, Memory Browser, and Asset Editor."
+        title: "Explorer",
+        content: "Browse your project files and generated build outputs in build/. Use the Tools bar at the top for Disassembly, Memory Browser, Asset Editor, and Probes."
       }
     ];
     if (isProductionHost()) {
@@ -2359,9 +3653,37 @@ function hashToViewIdResolved(hash: string): string | null {
   return null;
 }
 
+function revealArtifactsDock() {
+  setRightPaneMode('c64', { open: true });
+  if (artifactsDockView) {
+    artifactsDockView.setCollapsed(false);
+  }
+  showTab('emulator');
+}
+
+function handleRightPaneHash(hash: string): boolean {
+  if (!hash || hash === '#') return false;
+  if (hash === '#artifacts') {
+    revealArtifactsDock();
+    return true;
+  }
+  if (hash === '#help' || hash.startsWith('#help/')) {
+    openHelpInRightPane(hash);
+    return true;
+  }
+  if (hash === '#reference' || hash.startsWith('#reference/')) {
+    openReferenceInRightPane(hash);
+    return true;
+  }
+  return false;
+}
+
 function installHashChangeHandler() {
   function onHashChange() {
     const hash = window.location.hash;
+    if (handleRightPaneHash(hash)) {
+      return;
+    }
     const viewId = (hash && hash !== '#') ? hashToViewIdResolved(hash) : null;
     if (viewId) {
       if (viewId !== projectWindows.getActiveID()) {
@@ -2382,6 +3704,9 @@ function installHashChangeHandler() {
 
 function navigateToInitialHash(initialHash: string) {
   if (initialHash && initialHash !== '#') {
+    if (handleRightPaneHash(initialHash)) {
+      return;
+    }
     const viewId = hashToViewIdResolved(initialHash) || current_project.mainPath;
     history.replaceState(null, '', initialHash);
     projectWindows.createOrShow(viewId);
@@ -2389,28 +3714,7 @@ function navigateToInitialHash(initialHash: string) {
 }
 
 function addPageFocusHandlers() {
-  var hidden = false;
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState == 'hidden' && platform && platform.isRunning()) {
-      _pause();
-      hidden = true;
-    } else if (document.visibilityState == 'visible' && hidden) {
-      _resume();
-      hidden = false;
-    }
-  });
-  $(window).on("focus", () => {
-    if (hidden) {
-      _resume();
-      hidden = false;
-    }
-  });
-  $(window).on("blur", () => {
-    if (platform && platform.isRunning()) {
-      _pause();
-      hidden = true;
-    }
-  });
+  installPageFocusHandlers(() => platform, _pause, _resume);
   $(window).on("orientationchange", () => {
     if (platform && platform.resize) setTimeout(platform.resize.bind(platform), 200);
   });
@@ -2470,10 +3774,12 @@ function updateAudioMuteButton() {
   const muted = isAudioMuted();
   audioMuteButton.attr('aria-pressed', muted ? 'true' : 'false')
     .prop('title', muted ? 'Unmute' : 'Mute')
+    .attr('aria-label', muted ? 'Unmute' : 'Mute')
     .toggleClass('active', muted)
     .find('.glyphicon')
     .toggleClass('glyphicon-volume-up', !muted)
     .toggleClass('glyphicon-volume-off', muted);
+  renderGlyphIcons(audioMuteButton[0]);
 }
 
 function toggleAudioMute() {
@@ -2504,8 +3810,9 @@ function showAudioHint() {
   let wasBlocked = false;
   let unsubscribeState = null;
   let unsubscribeMute = null;
+  let unsubscribeFocus = null;
   const update = () => {
-    if (isAudioBlocked()) {
+    if (isAudioBlocked() || Boolean(platform?.isAudioBlocked?.())) {
       wasBlocked = true;
       // an explicit mute is not the autoplay block, so don't promise to unmute
       hint.text(isAudioMuted() ? 'Click screen to use controls' : 'Click screen to use controls and unmute audio');
@@ -2515,6 +3822,7 @@ function showAudioHint() {
       if (wasBlocked) {
         unsubscribeState && unsubscribeState();
         unsubscribeMute && unsubscribeMute();
+        unsubscribeFocus && unsubscribeFocus();
       }
     }
   };
@@ -2522,6 +3830,9 @@ function showAudioHint() {
   // instead of hiding on the click that asked it to.
   unsubscribeState = onAudioStateChange(update);
   unsubscribeMute = onAudioMuteChange(update);
+  if (platform?.onFocusChange) {
+    unsubscribeFocus = platform.onFocusChange(update);
+  }
   update();
 }
 
@@ -2529,12 +3840,26 @@ function showInstructions() {
   showAudioHint();
   var div = $("#emucontrols");
   var hasControls = renderControls(div);
-  if (hasControls && platform_id.endsWith(".mame")) div.show(); // TODO: MAME seems to eat the focus() event
+  // [c64lp] the overlay toggle is NOT here: #emucontrols fades out on blur, so
+  // a button in it loses focus immediately — it lives in the top toolbar instead
+  // (see setupDebugControls)
+  if (platform?.onFocusChange) {
+    if (hasControls && platform.isFocused?.()) div.show();
+    platform.onFocusChange((focused) => {
+      if (focused) {
+        if (hasControls) div.stop(true, true).fadeIn(200);
+        if (platform.isRunning()) platform.resume();
+      } else {
+        if (hasControls) div.stop(true, true).fadeOut(200);
+      }
+    });
+    return;
+  }
   var vcanvas = $("#emulator").find("canvas");
   if (vcanvas) {
     const focusHandler = () => {
       if (platform.isRunning()) {
-        if (hasControls) div.fadeIn(200);
+        if (hasControls) div.stop(true, true).fadeIn(200);
         // unlock audio for the browser's autoplay policy (resume() no-ops if
         // already running; don't pair with pause() first -- suspend()/resume()
         // are async and racing them here left the AudioContext stuck suspended).
@@ -2547,7 +3872,7 @@ function showInstructions() {
     // a user gesture that can unlock a suspended AudioContext
     vcanvas.on('click', focusHandler);
     vcanvas.on('blur', () => {
-      if (hasControls) div.fadeOut(200);
+      if (hasControls) div.stop(true, true).fadeOut(200);
     });
   }
 }
@@ -2557,10 +3882,27 @@ async function startPlatform() {
   let emudiv = $("#emuscreen")[0];
   let options = decodeQueryString(qs.options || '');
   platform = new PLATFORMS[platform_id](emudiv, options);
+  if (platform_id.indexOf('c64') === 0) {
+    // [c64lp] Wave 2B: (re)install the overlay hook on the fresh platform
+    // object and drop any panel context bound to the previous platform
+    c64lpCtx = null;
+    (window as any).__c64lpCtx = null;
+    setupC64lpOverlayHook();
+  }
+  if (typeof (platform as any).applyRuntimeConfig === 'function') {
+    (platform as any).applyRuntimeConfig(toVC64RuntimeConfig(loadSettings()));
+  }
+  onSettingsApplied((updatedSettings) => {
+    if (typeof (platform as any)?.applyRuntimeConfig === 'function') {
+      (platform as any).applyRuntimeConfig(toVC64RuntimeConfig(updatedSettings));
+    }
+    syncNavigationState();
+    updateSelector();
+  });
   setPlatformUI();
   stateRecorder = new StateRecorderImpl(platform);
   const PRESETS = platform.getPresets ? platform.getPresets() : [];
-  if (!qs.file) {
+  if (!qs.file && (isEmbed || isElectron)) {
     // try to load last file (redirect)
     var lastid = userPrefs.getLastPreset();
     // load first preset file, unless we're in a repo
@@ -2569,10 +3911,6 @@ async function startPlatform() {
     if (!defaultfile) {
       alertError("There is no default main file for this project. Try selecting one from the pulldown.");
     }
-  }
-  // legacy vcs stuff
-  if (platform_id == 'vcs' && qs.file.startsWith('examples/') && !qs.file.endsWith('.a')) {
-    qs.file += '.a';
   }
   // start platform and load file
   var initialHash = window.location.hash;
@@ -2583,11 +3921,138 @@ async function startPlatform() {
   await platform.start();
   await loadBIOSFromProject();
   await initProject();
-  await loadProject(qs.file);
-  navigateToInitialHash(initialHash);
+  const bottomHost = document.getElementById('workspace_bottom');
+  if (bottomHost) {
+    if (isEmbed) {
+      bottomHost.hidden = true;
+    } else {
+      bottomPanelView = new BottomPanelView({
+        storage: hasLocalStorage ? window.localStorage : null,
+        canJumpToProblem: (prob) => {
+          if (!prob.path || !projectWindows || !current_project) return false;
+          const resolved = prob.path === getCurrentMainFilename() ? current_project.mainPath : prob.path;
+          return Boolean(resolved && projectWindows.isWindow(resolved));
+        },
+        onJumpToProblem: (prob) => {
+          jumpToError(prob);
+          showTab('editor');
+        },
+        onLayoutChanged: () => {
+          if (projectWindows) projectWindows.resize();
+        },
+      });
+      bottomPanelView.createDiv(bottomHost);
+    }
+  }
+  const artifactsHost = document.getElementById('artifacts_dock');
+  if (artifactsHost) {
+    artifactsDockView = new ArtifactsView({
+      initialCollapsed: isEmbed,
+      getArtifacts: () => current_project ? current_project.getArtifacts() : null,
+      hasWorkspaceConfig: () => Boolean(current_project && current_project.getFile('c64workspace.json') != null),
+      onOpenWorkspaceConfig: async () => {
+        if (activeWorkspaceFs) { openWorkspaceSettings(false); return; }
+        if (!current_project) return;
+        const artifacts = current_project.getArtifacts();
+        if (current_project.getFile('c64workspace.json') == null) {
+          const tool = artifacts?.pipeline?.assembler || current_project.getToolForFilename(current_project.mainPath);
+          const json = generateDefaultWorkspaceJson(current_project.mainPath, tool);
+          await current_project.updateFilePersisted('c64workspace.json', json);
+          refreshWindowList();
+        }
+        if (projectWindows) {
+          lastViewClicked = 'c64workspace.json';
+          projectWindows.createOrShow('c64workspace.json');
+          showTab('editor');
+        }
+      },
+      onOpenGeneratedFile: (genPath) => {
+        if (projectWindows && projectWindows.isWindow(genPath)) {
+          lastViewClicked = genPath;
+          projectWindows.createOrShow(genPath);
+          showTab('editor');
+        }
+      },
+      onVerifyD64WithC1541: isEmbed ? undefined : async (entry) => {
+        if (!(entry.data instanceof Uint8Array)) return;
+        if (bottomPanelView) {
+          bottomPanelView.revealOutputChannel('server');
+        }
+        showTab('editor');
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), 10000) : null;
+        try {
+          const dataBase64 = btoa(byteArrayToString(entry.data));
+          const resp = await fetch('/tools/c1541', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ filename: entry.filename, dataBase64 }),
+            signal: controller ? controller.signal : undefined,
+          });
+          const payload = await resp.json();
+          if (bottomPanelView && payload && payload.stdio) {
+            const verdict = payload.ok && payload.diskInfo
+              ? `Verifica VICE c1541 superata: disco «${payload.diskInfo.diskName}» (${payload.diskInfo.tracks} tracce, ${payload.diskInfo.freeBlocks} blocchi liberi).`
+              : (payload.error || 'Verifica VICE c1541 fallita.');
+            bottomPanelView.appendOutput({
+              channel: 'server',
+              source: 'c1541',
+              command: payload.stdio.command,
+              stdout: payload.stdio.stdout,
+              stderr: payload.stdio.stderr,
+              exitCode: payload.stdio.exitCode,
+              message: verdict,
+              level: payload.ok ? 'success' : 'error',
+            });
+          } else if (bottomPanelView) {
+            bottomPanelView.appendOutput({ channel: 'server', source: 'c1541',
+              message: payload?.error || `Verifica c1541 fallita (HTTP ${resp.status}).`, level: 'error' });
+          }
+        } catch (err: any) {
+          if (bottomPanelView) {
+            const reason = err?.name === 'AbortError' ? 'timeout (10s)' : String(err?.message || err);
+            bottomPanelView.appendOutput({
+              channel: 'server',
+              source: 'c1541',
+              command: `c1541 ${entry.filename} -list`,
+              stderr: `Tool server non raggiungibile su /tools/c1541 (${reason}). Avvia il servizio con «make up» o «make server».`,
+              exitCode: -1,
+              level: 'error',
+            });
+          }
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+      },
+    });
+    artifactsDockView.createDiv(artifactsHost);
+  }
+  const missingWorkspaceMain = Boolean(activeWorkspaceFs && current_project.getFile(qs.file) == null);
+  if (missingWorkspaceMain) {
+    alertError('The workspace startup file is missing: ' + escapeHTML(qs.file));
+  }
+  if (!isWorkspaceClosed && !missingWorkspaceMain) {
+    await loadProject(qs.file);
+    navigateToInitialHash(initialHash);
+  } else if (missingWorkspaceMain) {
+    refreshWindowList();
+    const first = Object.keys(current_project.filedata).find(path => current_project.getFile(path) != null);
+    if (first && projectWindows.isWindow(first)) projectWindows.createOrShow(first);
+  } else {
+    refreshWindowList();
+    const main = document.getElementById('workspace_main');
+    if (main) {
+      const empty = document.createElement('div');
+      empty.className = 'workspace-closed-view';
+      empty.textContent = 'Open or create a workspace to begin.';
+      main.appendChild(empty);
+    }
+    platform.pause();
+  }
   installHashChangeHandler();
   platform.sourceFileFetch = (path) => current_project.filedata[path];
   setupDebugControls();
+  renderGlyphIcons(document);
   // context-sensitive shortcuts/status bar (hidden by CSS on small windows)
   if (!isMobileDevice && $("#shortcuts_bar").length) {
     initShortcutBar($("#shortcuts_bar")[0]);
@@ -2606,6 +4071,7 @@ async function startPlatform() {
     $(document).on('focusin focusout', () => refreshShortcutBar());
     refreshShortcutBar();
     setBarVisible(loadSettings().showStatusBar);
+    c64lpSetLocale(loadSettings().language); // [c64lp] apply saved interface language at boot
   }
   addPageFocusHandlers();
   showInstructions();
@@ -2620,10 +4086,12 @@ async function startPlatform() {
 }
 
 function hideControlsForEmbed() {
+  $('.workspace-header, .ide-brand, .subheader-label').hide();
   $('#dropdownMenuButton').hide();
   $('#platformsMenuButton').hide();
   $('#preset_filter_menu').hide();
   $('#booksMenuButton').hide();
+  $('#workspace_bottom').hide();
 }
 
 function updateBooksMenu() {
@@ -2643,6 +4111,8 @@ function revealTopBar() {
 }
 
 function loadImportedURL(url: string) {
+  importedExamplePrefix = getExamplesWorkspacePrefix(url, window.location.href);
+  if (isEmbed && importedExamplePrefix) qs.example = importedExamplePrefix;
   // TODO: zip file?
   const ignore = parseBool(qs.ignore) || isEmbed;
   setWaitDialog(true);
@@ -2715,13 +4185,24 @@ function setPlatformUI() {
   $(".platform_name").text(platform_name);
 }
 
+export function normalizePlatformID(id: string): string {
+  if (!id || id === 'c64' || id === 'c64.vc64') return id;
+  if (id === 'c64.wasm') return 'c64';
+  console.log(`Platform "${id}" is no longer available; opening as Commodore 64.`);
+  return 'c64';
+}
+
 export function getPlatformAndRepo() {
   // lookup repository for this platform (TODO: enable cross-platform repos)
-  platform_id = qs.platform || userPrefs.getLastPlatformID();
+  // Keep the raw ID for last-repo lookup before normalizing the runtime platform.
+  const savedSettings = loadSettings();
+  const requestedPlatform = qs.platform || savedSettings.defaultPlatform || userPrefs.getLastPlatformID() || '';
+  platform_id = normalizePlatformID(requestedPlatform);
+  if (qs.platform && qs.platform != platform_id) qs.platform = platform_id;
   repo_id = qs.repo;
   // only look at cached repo_id if file= is not present, so back button works
   if (!qs.repo && !qs.file)
-    repo_id = userPrefs.getLastRepoID(platform_id);
+    repo_id = userPrefs.getLastRepoID(requestedPlatform);
   // are we in a repo?
   if (hasLocalStorage && repo_id && repo_id !== '/') {
     var repo = getRepos()[repo_id];
@@ -2730,7 +4211,7 @@ export function getPlatformAndRepo() {
       console.log(platform_id, qs, repo);
       qs.repo = repo_id;
       if (repo.platform_id && !qs.platform)
-        qs.platform = platform_id = repo.platform_id;
+        platform_id = repo.platform_id;
       if (repo.mainPath && !qs.file)
         qs.file = repo.mainPath;
       // TODO: update repo definition if new main file compiles successfully
@@ -2740,6 +4221,8 @@ export function getPlatformAndRepo() {
     repo_id = '';
     delete qs.repo;
   }
+  // Repository metadata may contain a platform ID saved by an older version.
+  platform_id = normalizePlatformID(platform_id);
   // add default platform
   if (!platform_id) {
     if (isEmbed) fatalError(`The 'platform' must be specified when embed=1`);
@@ -2750,7 +4233,7 @@ export function getPlatformAndRepo() {
       platform_id = qs.platform = demo.platform;
       qs.file = demo.file;
     } else {
-      platform_id = qs.platform = "vcs";
+      platform_id = qs.platform = loadSettings().defaultPlatform || "c64";
     }
   }
 }
@@ -2758,6 +4241,10 @@ export function getPlatformAndRepo() {
 // start
 export async function startUI() {
   showAppVersion();
+  if (isEmbed && qs.example) {
+    importedExamplePrefix = getExamplesWorkspacePrefix(qs.example + '/file', window.location.href);
+    if (!importedExamplePrefix) delete qs.example;
+  }
   // import from github?
   if (qs.githubURL) {
     importProjectFromGithub(qs.githubURL, true);
@@ -2773,6 +4260,24 @@ export async function startUI() {
     delete qs.repo; // continue without repo
   }
   getPlatformAndRepo();
+  if (!isEmbed && !isElectron) {
+    qs.workspace = qs.workspace || userPrefs.getLastWorkspace() || 'examples/side-scroller';
+    if (qs.workspace !== 'none' && !parseWorkspaceId(qs.workspace)) qs.workspace = 'none';
+    isWorkspaceClosed = qs.workspace === 'none';
+    delete qs.file;
+    delete qs.repo;
+    repo_id = '';
+  }
+  if (!pageHideBound) {
+    pageHideBound = true;
+    window.addEventListener('beforeunload', event => {
+      flushEditorChanges();
+      if (activeWorkspaceFs?.hasUnsavedChanges()) { event.preventDefault(); event.returnValue = ''; }
+    });
+    window.addEventListener('pagehide', () => {
+      if (activeWorkspaceFs && !activeWorkspaceFs.readOnly) activeWorkspaceFs.flushPendingWrites(true).catch(() => {});
+    });
+  }
   loadAudioMutePref();
   setupSplits({
     getPlatformId: () => platform_id,
@@ -2822,7 +4327,7 @@ async function loadAndStartPlatform() {
     console.log("starting platform", platform_id); // loaded required <platform_id>.js file
     await startPlatform();
     projectWindows.titlePrefix = document.title + " [" + platform_id + "] - " + (repo_id ? ('[' + repo_id + '] - ') : '');
-    projectWindows.updateTitle(projectWindows.getActiveID() || current_project.mainPath);
+    if (current_project.mainPath) projectWindows.updateTitle(projectWindows.getActiveID() || current_project.mainPath);
   } catch (e) {
     console.log(e);
     alertError('Platform "' + platform_id + '" failed to load.');

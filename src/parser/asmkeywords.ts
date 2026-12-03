@@ -108,6 +108,47 @@ export const sdasDirectives = [
     "str", "strz", "title", "word",
 ]
 
+// 64tass directives; written with a leading dot
+export const tass64Directives = [
+    "align", "al", "as", "assert", "autsiz", "bfor", "binary", "binclude",
+    "block", "bend", "brept", "byte", "case", "cdef", "cerror", "char",
+    "check", "comment", "cpu", "cwarn", "databank", "default", "dint",
+    "dpage", "dsection", "dword", "edef", "else", "elsif", "enc", "end",
+    "endc", "endenum", "endf", "endfunction", "endif", "endlogical", "endm",
+    "endmacro", "endn", "endnamespace", "endp", "endpage", "endproc",
+    "endr", "endrept", "ends", "endsection", "endstruct", "endswitch",
+    "endu", "endunion", "endv", "endvirtual", "endweak", "endwith", "enum",
+    "eor", "error", "fill", "for", "from", "function", "goto", "here",
+    "hidemac", "if", "ifeq", "ifmi", "ifne", "ifpl", "include", "int",
+    "lbl", "lint", "logical", "long", "macro", "mansiz", "namespace",
+    "next", "none", "null", "offs", "option", "page", "pend", "proc",
+    "pron", "proff", "ptext", "rept", "rta", "section", "seed", "segment",
+    "send", "sfunction", "shift", "shiftl", "showmac", "sint", "struct",
+    "switch", "text", "union", "var", "virtual", "warn", "weak", "while",
+    "with", "word", "xl", "xs",
+]
+
+// ACME pseudo-ops; written with a leading '!'
+export const acmeDirectives = [
+    "08", "8", "16", "24", "32", "addr", "align", "al", "as", "bin",
+    "binary", "by", "byte", "cbm", "convtab", "cpu", "ct", "do", "else",
+    "end", "ende", "endm", "endmacro", "eof", "error", "fi", "fill", "for",
+    "h", "hex", "if", "ifdef", "ifndef", "initmem", "le16", "le24", "le32",
+    "be16", "be24", "be32", "macro", "nowarn", "pet", "pseudopc", "raw",
+    "realpc", "scr", "scrxor", "SeriousError", "set", "skip", "sl", "source",
+    "src", "subzone", "sz", "text", "to", "tx", "warn", "while", "wo",
+    "word", "xor", "zn", "zone",
+]
+
+// XA directives and preprocessor pseudo-ops
+export const xaDirectives = [
+    "asc", "aasc", "al", "as", "Align", "bin", "block", "bend", "byt",
+    "byte", "code", "data", "dsb", "fopt", "list", "nolist", "text", "word",
+    "xl", "xs", "zero",
+    "include", "define", "ifdef", "ifndef", "else", "iflused", "ifldef",
+    "endif", "undef", "echo", "error", "print", "printdef",
+]
+
 //// Z80 (zmac, sdasz80)
 
 export const opcodesZ80 = [

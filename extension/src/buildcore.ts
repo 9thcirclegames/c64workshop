@@ -9,10 +9,11 @@ import { buildProducts } from "../../src/common/workertypes";
 import { toInternalError } from "../../src/common/telemetry";
 import { getBasePlatform, isProbablyBinary } from "../../src/common/util";
 import { getToolForPlatform } from "../../src/common/toolselect";
-import { FileProvider, buildWorkerMessage, resolveDependencies } from "../../src/common/projectcore";
+import { FileProvider, buildWorkerMessage, parseAssemblerDirective, resolveDependencies, resolveWorkspaceDiskFiles } from "../../src/common/projectcore";
 import { setupNodeEnvironment, handleMessage } from "../../src/worker/workerlib";
 import { REMOTE_BUILDS } from "./projectinfo";
 import { PLATFORM_PARAMS } from "../../src/worker/platforms";
+import { parseWorkspaceConfig } from "../../src/common/pipeline/workspaceconfig";
 
 export type { FileProvider };
 
@@ -85,13 +86,30 @@ export class Builder {
       setupNodeEnvironment(this.rootDir);
       this.initialized = true;
     }
-    var getTool = (fn: string) => (req.tool && fn === req.mainPath) ? req.tool : getToolForPlatform(req.platform, fn);
-    var tool = getTool(req.mainPath);
+    // Keep legacy projects unchanged, but include workspace configuration in
+    // the same worker request as the IDE and CLI. Parse before preloading, so
+    // a .c file configured for SDCC/Oscar64 gets the correct toolchain.
+    var configText = req.platform.split('.')[0] === 'c64' ? await req.files.readFile('c64workspace.json') : null;
+    var workspaceTool: string | undefined;
+    if (configText != null) {
+      try {
+        if (typeof configText !== 'string') throw new Error('c64workspace.json: expected UTF-8 text');
+        workspaceTool = parseWorkspaceConfig(configText).assembler;
+      } catch (e) {
+        return { success: false, tool: req.tool || getToolForPlatform(req.platform, req.mainPath), paths: ['c64workspace.json'],
+          diagnostics: [{ path: 'c64workspace.json', line: 0, msg: String(e && e.message || e) }] };
+      }
+    }
+    var getTool = (fn: string) => (fn === req.mainPath && (workspaceTool || req.tool)) ? (workspaceTool || req.tool) : getToolForPlatform(req.platform, fn);
+    var tool = parseAssemblerDirective(req.mainText) || getTool(req.mainPath);
     if (tool.startsWith('remote:') && !REMOTE_BUILDS) {
       var why = `${tool.replace(/^remote:/, '')} builds on the 8bitworkshop server, which the extension doesn't support yet.`;
       return { success: false, tool, paths: [req.mainPath], diagnostics: [{ path: req.mainPath, line: 0, msg: why }] };
     }
     var deps = await resolveDependencies(req.files, req.mainPath, req.mainText, req.platform, getTool);
+    await resolveWorkspaceDiskFiles(req.files, configText, deps);
+    if (typeof configText === 'string' && !deps.some(d => d.filename === 'c64workspace.json'))
+      deps.push({ path: 'c64workspace.json', filename: 'c64workspace.json', link: false, data: configText });
     var { msg, filename2path, preloads } = buildWorkerMessage({
       mainPath: req.mainPath,
       mainData: req.mainText,

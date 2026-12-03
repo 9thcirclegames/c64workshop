@@ -1,0 +1,30 @@
+{
+  "name": "Music Player",
+  "category": "Tutorials: C",
+  "language": "c",
+  "main": "musicplayer.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "MUSIC PLAYER",
+    "id": "64",
+    "prgName": "MUSICPLAYER",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "musicplayer",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

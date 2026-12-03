@@ -1,6 +1,7 @@
 {
     "include": [
-        "src/**/*.ts"
+        "src/**/*.ts",
+        "c64lp/**/*.ts" // [c64lp]
     ],
     "compilerOptions": {
         "outDir": "gen",

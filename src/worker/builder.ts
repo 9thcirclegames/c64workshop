@@ -4,6 +4,12 @@ import { WorkerBuildStep, WorkerError, WorkerErrorResult, WorkerMessage, WorkerR
 import { toInternalError } from "../common/telemetry";
 import { PLATFORM_PARAMS } from "./platforms";
 import { TOOLS } from "./workertools";
+import { parseAssemblerDirective } from "../common/projectcore";
+import { crunchWithExomizer, findBuildCrunchOptions } from "./tools/exomizer";
+import { C64WorkspaceConfig, parseDiskDirective, parseWorkspaceConfig, WorkspaceDiskConfig } from "../common/pipeline/workspaceconfig";
+import { buildPipelineArtifacts } from "../common/pipeline/artifacts";
+import { D64BuildFile } from "../common/pipeline/d64builder";
+import { consumeBuildStdio, pushToolStdio, resetBuildStdio } from "./stdio";
 
 /// working file store and build steps
 
@@ -147,8 +153,17 @@ export class BuildError extends Error {
   }
 }
 
+function withBuildStdio<T extends WorkerResult>(res: T): T {
+  if (res) {
+    const stdio = consumeBuildStdio();
+    if (stdio.length) res.stdio = stdio;
+  }
+  return res;
+}
+
 export class Builder {
   steps: BuildStep[] = [];
+  updatedPaths: string[] = [];
   startseq: number = 0;
   // platform params for the build in progress -- see paramsForBuild()
   buildParams: { [platform: string]: {} } = {};
@@ -164,7 +179,7 @@ export class Builder {
    * The platform params for this build. Tools rewrite them in place --
    * fixParamsWithDefines() applies the source build directives (//#symbol,
    * //#flag, //#tooldef, plus the legacy #define CFGFILE/LIBARGS/NES_MAPPER
-   * forms), and ecs picks its own cfgfile -- and later steps read the result,
+   * forms) -- and later steps read the result,
    * which is how the linker learns which config file to use. So the copy is
    * per build, not per step: shared by every step of one build, thrown away
    * afterwards so one source file's directives can't follow the next build
@@ -179,13 +194,59 @@ export class Builder {
   }
 
   async executeBuildSteps(): Promise<WorkerResult> {
+    resetBuildStdio();
     this.startseq = store.currentVersion();
     this.buildParams = {};
     this.warnings = [];
     var linkstep: BuildStep = null;
+    var buildFiles: string[] = this.updatedPaths.slice();
+    var mainBuildPath: string = null;
+    var primaryAssembler: string = null;
+    var wsConfig: C64WorkspaceConfig = null;
+    var wsConfigPath: string = undefined;
+
     while (this.steps.length) {
       var step = this.steps.shift(); // get top of array
       var platform = step.platform;
+      if (step.mainfile && step.path && !mainBuildPath) {
+        mainBuildPath = step.path;
+      }
+      if (step.files && step.files.length) {
+        for (var bf of step.files) {
+          if (buildFiles.indexOf(bf) < 0) buildFiles.push(bf);
+        }
+      } else if (step.path && buildFiles.indexOf(step.path) < 0) {
+        buildFiles.push(step.path);
+      }
+
+      // Check for c64workspace.json in buildFiles
+      if (!wsConfig) {
+        var wsFile = buildFiles.find((f) => f === 'c64workspace.json' || f.endsWith('/c64workspace.json'));
+        if (wsFile && store.workfs[wsFile] && typeof store.workfs[wsFile].data === 'string') {
+          try {
+            wsConfig = parseWorkspaceConfig(store.workfs[wsFile].data as string);
+            wsConfigPath = wsFile;
+            if (step.files && step.files.indexOf(wsFile) < 0) {
+              step.files = step.files.concat([wsFile]);
+            }
+          } catch (e: any) {
+            return withBuildStdio(errorResult(e?.message || String(e)));
+          }
+        }
+      }
+
+      var stepSource = step.code || (step.path && store.workfs[step.path] && typeof store.workfs[step.path].data === 'string'
+        ? (store.workfs[step.path].data as string)
+        : undefined);
+      var directiveTool = parseAssemblerDirective(stepSource);
+      if (directiveTool) {
+        step.tool = directiveTool;
+      } else if (step.mainfile && wsConfig && wsConfig.assembler) {
+        step.tool = wsConfig.assembler;
+      }
+      if (!primaryAssembler) {
+        primaryAssembler = step.tool;
+      }
       var [tool, remoteTool] = step.tool.split(':', 2);
       var toolfn = TOOLS[tool];
       if (!toolfn) {
@@ -197,16 +258,32 @@ export class Builder {
       step.params = this.paramsForBuild(platform);
       try {
         applyPlatformAndStepParams(step);
+        if (wsConfig && !(step.params as any).appliedWorkspaceCfg) {
+          (step.params as any).appliedWorkspaceCfg = true;
+          var wsMeta = getToolMeta(step.tool);
+          var wsPhase: BuildPhase = (wsMeta && wsMeta.kind === 'assembler') ? 'assembler' : 'compiler';
+          var wsDir = emptyDirectives();
+          if (wsConfig.defines.length) {
+            wsDir.symbols[wsPhase].push.apply(wsDir.symbols[wsPhase], wsConfig.defines);
+          }
+          if (wsConfig.flags.length) {
+            wsDir.flags[wsPhase].push.apply(wsDir.flags[wsPhase], wsConfig.flags);
+          }
+          applyBuildDirectives(wsDir, step.params);
+        }
         step.result = await toolfn(step);
       } catch (e) {
-        if (e instanceof BuildError) return errorResult(e.message);
+        if (e instanceof BuildError) return withBuildStdio(errorResult(e.message));
         console.log("EXCEPTION", e, e.stack);
-        return internalErrorResult(e, tool, platform);
+        return withBuildStdio(internalErrorResult(e, tool, platform));
       }
       if (step.result) {
-        (step.result as any).params = step.params; // TODO: type check
+        if ('stdio' in step.result && Array.isArray(step.result.stdio)) {
+          for (var sEntry of step.result.stdio) pushToolStdio(sEntry);
+        }
+        (step.result as any).params = step.params;
         if (step.debuginfo) {
-          let r = step.result as any; // TODO
+          let r = step.result as any;
           if (!r.debuginfo) r.debuginfo = {};
           Object.assign(r.debuginfo, step.debuginfo);
         }
@@ -214,17 +291,91 @@ export class Builder {
         if ('errors' in step.result && step.result.errors.length) {
           applyDefaultErrorPath(step.result.errors, step.path);
           step.result.errors = this.warnings.concat(step.result.errors);
-          return step.result;
+          return withBuildStdio(step.result);
         }
         // keep the step's warnings for the final result
         if ('warnings' in step.result && step.result.warnings) {
           applyDefaultErrorPath(step.result.warnings, step.path);
           this.warnings = this.warnings.concat(step.result.warnings);
         }
-        // if we got some output, return it immediately
+        // if we got some output, run unified post-build pipeline (crunch -> disk -> artifacts)
         if ('output' in step.result && step.result.output) {
+          try {
+            var crunchSpec = (wsConfig && wsConfig.crunch && wsConfig.crunch.enabled)
+              ? { options: { mode: wsConfig.crunch.mode, target: wsConfig.crunch.target, flags: wsConfig.crunch.flags }, sourcePath: wsConfigPath || mainBuildPath || 'main.prg' }
+              : findBuildCrunchOptions(buildFiles, step.params);
+            if (crunchSpec && step.result.output instanceof Uint8Array) {
+              var crunchRes = crunchWithExomizer(step.result.output, crunchSpec.options, crunchSpec.sourcePath);
+              if (crunchRes.errors.length) {
+                return withBuildStdio({ errors: this.warnings.concat(crunchRes.errors) });
+              }
+              if (crunchRes.output && crunchRes.report) {
+                step.result.output = crunchRes.output;
+                step.result.crunch = crunchRes.report;
+                let r = step.result as any;
+                if (!r.debuginfo) r.debuginfo = {};
+                r.debuginfo.crunch = crunchRes.report;
+              }
+            }
+
+            if (getBasePlatform(platform) === 'c64' && step.result.output instanceof Uint8Array) {
+              var diskCfg: WorkspaceDiskConfig | null = (wsConfig && wsConfig.disk && wsConfig.disk.enabled)
+                ? wsConfig.disk
+                : findBuildDiskConfig(buildFiles, step.params);
+              var extraDiskFiles: D64BuildFile[] = [];
+              if (diskCfg && diskCfg.files && diskCfg.files.length) {
+                for (var df of diskCfg.files) {
+                  var rawDf = store.getFileData(df.path);
+                  var dfBytes = convertDataToUint8Array(rawDf);
+                  if (!dfBytes) {
+                    throw new BuildError(`disk file not found in workspace: "${df.path}"`);
+                  }
+                  if (df.loadAddress !== undefined) {
+                    var withLoad = new Uint8Array(dfBytes.length + 2);
+                    withLoad[0] = df.loadAddress & 0xff;
+                    withLoad[1] = (df.loadAddress >> 8) & 0xff;
+                    withLoad.set(dfBytes, 2);
+                    dfBytes = withLoad;
+                  }
+                  var dfStem = getPrefix(df.path.split('/').pop() || df.path).toUpperCase().slice(0, 16);
+                  extraDiskFiles.push({
+                    name: df.name || dfStem || 'FILE',
+                    fileType: df.type || 'PRG',
+                    data: dfBytes,
+                  });
+                }
+              }
+
+              var effectiveMain = mainBuildPath || step.path || buildFiles[0] || 'main.prg';
+              var basename = (wsConfig && wsConfig.output && wsConfig.output.basename) || getPrefix(effectiveMain.split('/').pop() || effectiveMain);
+              var artifacts = buildPipelineArtifacts({
+                basename,
+                mainPath: effectiveMain,
+                assembler: primaryAssembler || step.tool,
+                rawOutput: step.result.output,
+                origin: step.result.origin,
+                listings: step.result.listings,
+                symbolmap: step.result.symbolmap,
+                crunch: step.result.crunch,
+                diskConfig: diskCfg,
+                extraDiskFiles,
+                outputConfig: wsConfig ? wsConfig.output : undefined,
+                workspaceConfigPath: wsConfigPath,
+              });
+              for (var artEntry of artifacts.entries) {
+                putWorkFile(artEntry.filename, artEntry.data);
+              }
+              step.result.artifacts = artifacts;
+              let r = step.result as any;
+              if (!r.debuginfo) r.debuginfo = {};
+              r.debuginfo.artifacts = artifacts;
+            }
+          } catch (e) {
+            if (e instanceof BuildError) return withBuildStdio(errorResult(e.message));
+            return withBuildStdio(internalErrorResult(e, 'pipeline', platform));
+          }
           if (this.warnings.length) step.result.warnings = this.warnings;
-          return step.result;
+          return withBuildStdio(step.result);
         }
         // combine files with a link tool?
         if ('linktool' in step.result) {
@@ -258,12 +409,17 @@ export class Builder {
         }
       }
     }
+    return withBuildStdio({ unchanged: true });
   }
   async handleMessage(data: WorkerMessage): Promise<WorkerResult> {
     this.steps = [];
+    this.updatedPaths = [];
     // file updates
     if (data.updates) {
-      data.updates.forEach((u) => store.putFile(u.path, u.data));
+      data.updates.forEach((u) => {
+        store.putFile(u.path, u.data);
+        if (this.updatedPaths.indexOf(u.path) < 0) this.updatedPaths.push(u.path);
+      });
     }
     // object update
     if (data.setitems) {
@@ -286,6 +442,25 @@ export class Builder {
     // message not recognized
     console.log("Unknown message", data);
   }
+}
+
+function findBuildDiskConfig(paths: string[], params?: any): WorkspaceDiskConfig | null {
+  if (params && params.disk) {
+    return params.disk as WorkspaceDiskConfig;
+  }
+  for (var i = 0; i < paths.length; i++) {
+    var p = paths[i];
+    if (!p) continue;
+    try {
+      var text = getWorkFileAsString(p);
+      if (!text) continue;
+      var cfg = parseDiskDirective(text);
+      if (cfg) return cfg;
+    } catch {
+      // Binary file in workfs, skip
+    }
+  }
+  return null;
 }
 
 function applyDefaultErrorPath(errors: WorkerError[], path: string) {
@@ -855,4 +1030,3 @@ export function processEmbedDirective(code: string) {
       return line.replace(re3, out.substring(0, out.length-1));
   }).join('\n');
 }
-

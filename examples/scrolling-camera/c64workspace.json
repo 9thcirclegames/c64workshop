@@ -1,0 +1,30 @@
+{
+  "name": "Scrolling (Camera Following)",
+  "category": "Tutorials: C",
+  "language": "c",
+  "main": "scroll5.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "SCROLLING CAMERA",
+    "id": "64",
+    "prgName": "SCROLL5",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "scroll5",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

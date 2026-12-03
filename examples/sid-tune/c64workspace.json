@@ -1,0 +1,30 @@
+{
+  "name": "SID Tune (DASM)",
+  "category": "Examples: Assembly Demos",
+  "language": "asm",
+  "main": "sidtune.dasm",
+  "assembler": "dasm",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "SID TUNE",
+    "id": "64",
+    "prgName": "SIDTUNE",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "sidtune",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

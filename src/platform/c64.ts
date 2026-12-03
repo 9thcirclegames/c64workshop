@@ -1,54 +1,61 @@
 
 import { C64_WASMMachine, C64_JOYPORT_AUTO, C64_JOYPORT_1, C64_JOYPORT_2, C64_JOYPORT_BOTH } from "../machine/c64";
-import { Platform, Base6502MachinePlatform, getToolForFilename_6502, getOpcodeMetadata_6502, Preset } from "../common/baseplatform";
+import { BaseC64VirtualC64Platform } from "../machine/vc64";
+import { Platform, Base6502MachinePlatform, Preset } from "../common/baseplatform";
 import { PLATFORMS } from "../common/emu";
-import { BaseMAME6502Platform } from "../common/mameplatform";
 
 const C64_PRESETS : Preset[] = [
-  {id:'helloc.c', name:'Hello World', category:'C'},
-  {id:'screen_ram.c', name:'Screen RAM'},
-  {id:'siegegame.c', name:'Siege Game'},
-  {id:'joymove.c', name:'Sprite Movement'},
-  {id:'sprite_collision.c', name:'Sprite Collision'},
-  {id:'scroll1.c', name:'Scrolling (Single Buffer)'},
-  {id:'test_setirq.c', name:'Raster Interrupts'},
-  {id:'test_display_list.c', name:'Raster IRQ Library'},
-  {id:'scrolling_text.c', name:'Big Scrolling Text'},
-  {id:'side_scroller.c', name:'Side-Scrolling Game'},
-  {id:'scroll2.c', name:'Scrolling (Double Buffer)'},
-  {id:'scroll3.c', name:'Scrolling (Multidirectional)'},
-  {id:'scroll4.c', name:'Scrolling (Color RAM Buffering)'},
-  {id:'scroll5.c', name:'Scrolling (Camera Following)'},
-//  {id:'scrollingmap1.c', name:'Scrolling Tile Map'},
-  {id:'fullscrollgame.c', name:'Full-Scrolling Game'},
-  {id:'test_multiplex.c', name:'Sprite Retriggering'},
-  {id:'test_multispritelib.c', name:'Sprite Multiplexing Library'},
-  {id:'mcbitmap.c', name:'Multicolor Bitmap Mode'},
-  {id:'testlz4.c', name:'LZ4 Bitmap Compression'},
-  //{id:'mandel.c', name:'Mandelbrot Fractal'},
-  {id:'musicplayer.c', name:'Music Player'},
-  //{id:'sidtune.dasm', name:'Tiny SID Tune (ASM)'},
-  {id:'siddemo.c', name:'SID Player Demo'},
-  {id:'digisound.c', name:'Digi Sound Player'},
-  {id:'climber.c', name:'Climber Game'},
-  {id:'test_border_sprites.c', name:'Sprites in the Borders'},
-  {id:'sprite_stretch.c', name:'Sprite Stretching'},
-  {id:'linecrunch.c', name:'Linecrunch'},
-  {id:'fld.c', name:'Flexible Line Distance'},
-  {id:'plasma.c', name:'Plasma Demo'},
-  {id:'23matches.c', name:'23 Matches'},
-  {id:'tgidemo.c', name:'TGI Graphics Demo'},
-  {id:'upandaway.c', name:'Up, Up and Away'},
-  {id:'hello.dasm', name:'Hello World (DASM)', category:'Assembly'},
-  {id:'hello.acme', name:'Hello World (ACME)'},
-  {id:'hello.wiz', name:'Hello Wiz (Wiz)'},
-  // {id:'kitchensink.dasm', name:'Kitchensink (DASM)'},
-  {id:'hello.cpp', name:'Hello Oscar64', category:'C++ (Oscar64)'},
-  {id:'particles.cpp', name:'Fireworks'},
-  {id:'lander.cpp', name:'Lunar Lander'},
-  {id:'hello-sdcc.c', name:'Hello World (SDCC)', category:'C (SDCC)'},
-  {id:'sprite_collision-sdcc.c', name:'Sprite Collision (SDCC)'},
-  {id:'fullscrollgame-sdcc.c', name:'Full-Scrolling Game (SDCC)'},
+  {id:'hello-c/helloc.c', name:'Hello World', category:'Tutorials: C'},
+  {id:'screen-ram/screen_ram.c', name:'Screen RAM'},
+  {id:'sprite-movement/joymove.c', name:'Sprite Movement'},
+  {id:'sprite-collision/sprite_collision.c', name:'Sprite Collision'},
+  {id:'scrolling-single-buffer/scroll1.c', name:'Scrolling (Single Buffer)'},
+  {id:'scrolling-double-buffer/scroll2.c', name:'Scrolling (Double Buffer)'},
+  {id:'scrolling-multidirectional/scroll3.c', name:'Scrolling (Multidirectional)'},
+  {id:'scrolling-color-ram/scroll4.c', name:'Scrolling (Color RAM Buffering)'},
+  {id:'scrolling-camera/scroll5.c', name:'Scrolling (Camera Following)'},
+  {id:'raster-interrupts/test_setirq.c', name:'Raster Interrupts'},
+  {id:'raster-irq-library/test_display_list.c', name:'Raster IRQ Library'},
+  {id:'big-scrolling-text/scrolling_text.c', name:'Big Scrolling Text'},
+  {id:'sprite-retriggering/test_multiplex.c', name:'Sprite Retriggering'},
+  {id:'sprite-multiplexing/test_multispritelib.c', name:'Sprite Multiplexing Library'},
+  {id:'multicolor-bitmap/mcbitmap.c', name:'Multicolor Bitmap Mode'},
+  {id:'lz4-bitmap/testlz4.c', name:'LZ4 Bitmap Compression'},
+  {id:'music-player/musicplayer.c', name:'Music Player'},
+  {id:'sid-player/siddemo.c', name:'SID Player Demo'},
+  {id:'digi-sound/digisound.c', name:'Digi Sound Player'},
+  {id:'sprites-in-borders/test_border_sprites.c', name:'Sprites in the Borders'},
+  {id:'sprite-stretching/sprite_stretch.c', name:'Sprite Stretching'},
+  {id:'linecrunch/linecrunch.c', name:'Linecrunch'},
+  {id:'flexible-line-distance/fld.c', name:'Flexible Line Distance'},
+  {id:'hello-64tass/hello.tass', name:'Hello World (64tass)', category:'Tutorials: Assembly'},
+  {id:'hello-dasm/hello.dasm', name:'Hello World (DASM)'},
+  {id:'hello-acme/hello.acme', name:'Hello World (ACME)'},
+  {id:'hello-xa/hello.xa', name:'Hello World (XA)'},
+  {id:'hello-oscar64/hello.cpp', name:'Hello Oscar64 (C++)', category:'Tutorials: Other Languages'},
+  {id:'hello-sdcc/hello-sdcc.c', name:'Hello World (SDCC)'},
+  {id:'sprite-collision-sdcc/sprite_collision-sdcc.c', name:'Sprite Collision (SDCC)'},
+  {id:'hello-wiz/hello.wiz', name:'Hello Wiz'},
+  {id:'side-scroller/side_scroller.c', name:'Side-Scrolling Game', category:'Examples: Games & Demos (C)'},
+  {id:'fullscroll-game/fullscrollgame.c', name:'Full-Scrolling Game'},
+  {id:'siege-game/siegegame.c', name:'Siege Game'},
+  {id:'climber-game/climber.c', name:'Climber Game'},
+  {id:'23-matches/23matches.c', name:'23 Matches'},
+  {id:'plasma-demo/plasma.c', name:'Plasma Demo'},
+  {id:'tgi-graphics/tgidemo.c', name:'TGI Graphics Demo'},
+  {id:'up-and-away/upandaway.c', name:'Up, Up and Away'},
+  {id:'eliza/eliza.c', name:'ELIZA'},
+  {id:'joystick-game/main.c', name:'Joystick Game'},
+  {id:'mandelbrot/mandel.c', name:'Mandelbrot'},
+  {id:'scrolling-map/scrollingmap1.c', name:'Scrolling Map'},
+  {id:'border-sprites-legacy/spritesinborder.c', name:'Sprites in Borders (Original)'},
+  {id:'sprite-multiplexing-legacy/main.c', name:'Sprite Multiplexing (Original)'},
+  {id:'fireworks/particles.cpp', name:'Fireworks (Oscar64)', category:'Examples: C++ & SDCC'},
+  {id:'lunar-lander/lander.cpp', name:'Lunar Lander (Oscar64)'},
+  {id:'fullscroll-game-sdcc/fullscrollgame-sdcc.c', name:'Full-Scrolling Game (SDCC)'},
+  {id:'sid-tune/sidtune.dasm', name:'SID Tune (DASM)', category:'Examples: Assembly Demos'},
+  {id:'bad-space-robots/viewer-badspacerobots-c64.multi.asm', name:'Bad Space Robots Bitmap Viewer'},
+  {id:'dasm-grammar/main.dasm', name:'DASM Grammar Fixture'},
 ];
 
 const C64_MEMORY_MAP = { main:[
@@ -72,19 +79,34 @@ const C64_MEMORY_MAP = { main:[
 
 // WASM C64 platform
 class C64WASMPlatform extends Base6502MachinePlatform<C64_WASMMachine> implements Platform {
+  private configuredJoystickPort: string = 'auto';
 
   // ?options=joyport=1|2|both|auto picks which joystick port(s) the
   // keyboard-joystick keys feed (default auto: both until port 2 is detected)
   newMachine()          {
     const m = new C64_WASMMachine('c64');
-    const jp = String(this.options.joyport || '').toLowerCase();
-    if (jp == '1') m.setJoystickPort(C64_JOYPORT_1);
-    else if (jp == '2') m.setJoystickPort(C64_JOYPORT_2);
-    else if (jp == 'both') m.setJoystickPort(C64_JOYPORT_BOTH);
-    else if (jp == 'auto') m.setJoystickPort(C64_JOYPORT_AUTO);
+    this.applyJoystickPortToMachine(m, this.options.joyport || this.configuredJoystickPort);
     return m;
   }
 
+  private applyJoystickPortToMachine(m: C64_WASMMachine | undefined, portPref?: string) {
+    if (!m) return;
+    const jp = String(portPref || '').toLowerCase();
+    if (jp == '1') m.setJoystickPort(C64_JOYPORT_1);
+    else if (jp == '2') m.setJoystickPort(C64_JOYPORT_2);
+    else if (jp == 'both') m.setJoystickPort(C64_JOYPORT_BOTH);
+    else m.setJoystickPort(C64_JOYPORT_AUTO);
+  }
+
+  applyRuntimeConfig(cfg: { joystickPort?: string }) {
+    if (cfg?.joystickPort) {
+      this.configuredJoystickPort = cfg.joystickPort;
+    }
+    const effectivePort = this.options?.joyport || this.configuredJoystickPort || 'auto';
+    this.applyJoystickPortToMachine(this.machine, effectivePort);
+  }
+
+  getPlatformName()     { return "Commodore 64 (Chips)"; }
   getPresets()          { return C64_PRESETS; }
   readAddress(a)        { return this.machine.readConst(a); }
   getMemoryMap()        { return C64_MEMORY_MAP; }
@@ -98,42 +120,12 @@ class C64WASMPlatform extends Base6502MachinePlatform<C64_WASMMachine> implement
   }
 }
 
-// C64 MAME platform
-abstract class C64MAMEPlatform extends BaseMAME6502Platform {
-  getPresets() { return C64_PRESETS; }
-  getToolForFilename = getToolForFilename_6502;
-  getOpcodeMetadata = getOpcodeMetadata_6502;
-  getDefaultExtensions() { return [".c", ".cpp", ".o64", ".acme", ".xa", ".ca65", ".dasm", ".ecs", ".wiz"]; }
-  loadROM(title, data) {
-    if (!this.started) {
-      this.startModule(this.mainElement, {
-        jsfile:'mame8bitpc.js',
-        biosfile:'c64.zip',
-        cfgfile:'c64.cfg',
-        driver:'c64',
-        width:418,
-        height:235,
-        romfn:'/emulator/image.crt',
-        romdata:new Uint8Array(data),
-        romsize:0x10000,
-        extraargs: ['-autoboot_delay','5','-autoboot_command','load "$",8,1\n'],
-        preInit:function(_self) {
-        },
-      });
-    } else {
-      this.loadROMFile(data);
-      this.loadRegion(":quickload", data);
-      var result = this.luacall(`image:load("/emulator/image.prg")`)
-      console.log('load rom', result);
-      //this.loadRegion(":exp:standard", data);
-    }
-  }
-  start() {
-  }
+// VirtualC64Web full-fidelity C64 platform
+class C64VirtualC64Platform extends BaseC64VirtualC64Platform {
+  getPresets()   { return C64_PRESETS; }
   getMemoryMap() { return C64_MEMORY_MAP; }
 }
 
-
 PLATFORMS['c64'] = C64WASMPlatform;
 PLATFORMS['c64.wasm'] = C64WASMPlatform;
-PLATFORMS['c64.mame'] = C64MAMEPlatform as any;
+PLATFORMS['c64.vc64'] = C64VirtualC64Platform;

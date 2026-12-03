@@ -1,9 +1,9 @@
 {
-  "name": "8bitworkshop",
-  "short_name": "8bitworkshop",
+  "name": "C64 Workshop",
+  "short_name": "C64 Workshop",
   "lang": "en-US",
   "start_url": "index.html",
   "display": "standalone",
-  "theme_color": "#ffffff",
+  "theme_color": "#171719",
   "orientation": "landscape"
 }

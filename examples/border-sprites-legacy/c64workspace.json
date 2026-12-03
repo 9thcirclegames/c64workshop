@@ -1,0 +1,30 @@
+{
+  "name": "Sprites in Borders (Original)",
+  "category": "Examples: Games & Demos (C)",
+  "language": "c",
+  "main": "spritesinborder.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "BORDER SPRITES L",
+    "id": "64",
+    "prgName": "SPRITESINBORDER",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "spritesinborder",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

@@ -1,0 +1,9 @@
+.forceimport __STARTUP__
+.export _main
+.segment "CODE"
+.proc _main
+    lda #$0e
+    sta $d020
+loop:
+    jmp loop
+.endproc

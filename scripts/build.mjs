@@ -10,7 +10,8 @@
 //
 // Targets: worker, ui, server, all (default)
 import esbuild from 'esbuild';
-import { readFileSync } from 'fs';
+import { copyFileSync, mkdirSync, readFileSync } from 'fs';
+import { createRequire } from 'module';
 import mdPlugin from './md-loader.mjs';
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
@@ -31,7 +32,7 @@ const configs = {
     outfile: './gen/worker/bundle.js',
   },
   ui: {
-    entryPoints: ['src/ide/ui.ts', 'src/ide/embedui.ts'],
+    entryPoints: ['src/ide/ui.ts', 'src/ide/embedui.ts', 'src/ide/theme.css'],
     splitting: true,
     format: 'esm',
     bundle: true,
@@ -39,6 +40,8 @@ const configs = {
     sourcemap: true,
     target: 'es2017',
     outdir: './gen/',
+    loader: { '.woff2': 'file', '.svg': 'file' },
+    assetNames: 'assets/[name]-[hash]',
     external: ['path', 'fs'],
   },
   server: {
@@ -67,6 +70,14 @@ for (const name of targets) {
     define,
     plugins: [mdPlugin],
   });
+  if (name === 'ui') {
+    // Jost is redistributed under the OFL with the generated web assets.
+    const require = createRequire(import.meta.url);
+    mkdirSync('./gen/', { recursive: true });
+    copyFileSync(require.resolve('@9thcirclegames/brand-web/fonts/OFL.txt'), './gen/Jost-OFL.txt');
+    copyFileSync(require.resolve('@9thcirclegames/brand-web/favicon/favicon.svg'), './gen/brand-favicon.svg');
+    copyFileSync(require.resolve('@9thcirclegames/brand-web/favicon/apple-touch-icon-180.png'), './gen/brand-apple-touch-icon.png');
+  }
   if (watch) {
     await ctx.watch();
     console.error(`[esbuild] watching ${name}`);

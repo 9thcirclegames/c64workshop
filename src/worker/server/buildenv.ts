@@ -2,12 +2,13 @@
 import fs from 'fs';
 import path from 'path';
 import { spawn } from 'child_process';
-import { CodeListing, CodeListingMap, Segment, WorkerBuildStep, WorkerErrorResult, WorkerFileUpdate, WorkerResult, isOutputResult } from '../../common/workertypes';
+import { CodeListing, CodeListingMap, Segment, ToolStdioEntry, WorkerBuildStep, WorkerErrorResult, WorkerFileUpdate, WorkerResult, isOutputResult } from '../../common/workertypes';
 import { getFilenamePrefix, getRootBasePlatform, replaceAll } from '../../common/util';
 import { parseObjDump } from './clang';
 import { parseOscar64Dbj, parseOscar64Listing, parseOscar64Lbl, parseOscar64Map } from '../tools/oscar64parse';
 import { BuildStep } from '../builder';
 import { makeErrorMatcher } from '../listingutils';
+import { clampStdioStream, formatCommandLine } from '../stdio';
 
 interface ServerBuildTool {
     name: string;
@@ -33,7 +34,7 @@ const LLVM_MOS_TOOL: ServerBuildTool = {
     version: '',
     extensions: ['.c', '.cpp', '.s', '.S', '.C'],
     archs: ['6502'],
-    platforms: ['atari8', 'c64', 'nes', 'pce', 'vcs'],
+    platforms: ['c64'],
     processOutput: basicProcessOutput,
     processErrors: llvmMosProcessErrors,
     platform_configs: {
@@ -45,23 +46,10 @@ const LLVM_MOS_TOOL: ServerBuildTool = {
         debug: { // TODO
             binpath: 'llvm-mos/bin',
             command: 'llvm-objdump',
-            args: ['-l', '-t', '$WORKDIR/a.out.elf', '>$WORKDIR/debug.out']
+            args: ['-l', '-t', '$WORKDIR/a.out.elf']
         },
         c64: {
             command: 'mos-c64-clang',
-        },
-        atari8: {
-            command: 'mos-atari8-clang',
-        },
-        nes: {
-            command: 'mos-nes-nrom-clang', // TODO
-            libargs: ['-lneslib', '-lfamitone2']
-        },
-        pce: {
-            command: 'mos-pce-clang', // TODO
-        },
-        vcs: {
-            command: 'mos-atari2600-3e-clang', // TODO
         },
     }
 }
@@ -88,7 +76,7 @@ const OSCAR64_TOOL: ServerBuildTool = {
     version: '',
     extensions: ['.c', '.cc', '.cpp'],
     archs: ['6502'],
-    platforms: ['atari8', 'c64', 'nes'],
+    platforms: ['c64'],
     processOutput: oscar64ProcessOutput,
     processErrors: oscar64ProcessErrors,
     platform_configs: {
@@ -100,16 +88,6 @@ const OSCAR64_TOOL: ServerBuildTool = {
         c64: {
             outfile: 'a.prg',
         },
-        atari8: {
-            // the atari target emits a binary-load XEX image
-            args: ['-Os', '-g', '-d__8BITWORKSHOP__', '-tm=atari', '-o=$OUTFILE', '$INFILES'],
-            outfile: 'a.xex',
-        },
-        nes: {
-            // the nes target emits an iNES image with 32K PRG + 8K CHR
-            args: ['-Os', '-g', '-d__8BITWORKSHOP__', '-tm=nes', '-o=$OUTFILE', '$INFILES'],
-            outfile: 'a.nes',
-        }
     }
 }
 
@@ -183,6 +161,12 @@ export const TOOLS: ServerBuildTool[] = [
     Object.assign({}, OSCAR64_TOOL, { version: 'latest' }),
 ];
 
+function validateFilePath(filename: string): void {
+    if (typeof filename !== 'string' || !filename || filename === '.' || filename === '..' || /[\\/\x00-\x1f\x7f]/.test(filename)) {
+        throw new Error('Invalid file path');
+    }
+}
+
 
 export class ServerBuildEnv {
 
@@ -202,15 +186,12 @@ export class ServerBuildEnv {
         // create sessionID directory if it doesn't exist
         this.sessionDir = path.join(this.rootdir, 'sessions', sessionID);
         if (!fs.existsSync(this.sessionDir)) {
-            fs.mkdirSync(this.sessionDir);
+            fs.mkdirSync(this.sessionDir, { recursive: true });
         }
     }
 
     async addFileUpdate(file: WorkerFileUpdate) {
-        // make sure file.path contains no path components
-        if (file.path.match(/[\\\/]/)) {
-            throw new Error(`Invalid file path: ${file.path}`);
-        }
+        validateFilePath(file.path);
         let data = file.data;
         if (typeof data === 'string' && data.startsWith('data:base64,')) {
             // convert data URL to base64
@@ -249,6 +230,7 @@ export class ServerBuildEnv {
         let infiles = [];
         for (let i = 0; i < step.files.length; i++) {
             let f = step.files[i];
+            validateFilePath(f);
             for (let ext of this.tool.extensions) {
                 if (f.endsWith(ext)) {
                     infiles.push(path.join(this.sessionDir, f));
@@ -265,42 +247,75 @@ export class ServerBuildEnv {
         if (config.libargs) {
             args = args.concat(config.libargs);
         }
-        console.log(`Running: ${command} ${args.join(' ')}`);
-        // spawn after setting PATH env var
-        // TODO
-        let childProcess = spawn(command, args, {
-            shell: true,
+        let childProcess = spawn(path.join(this.rootdir, config.binpath, command), args, {
             cwd: this.rootdir,
-            env: {
-                PATH: path.join(this.rootdir, config.binpath)
-            }
+            env: { PATH: path.join(this.rootdir, config.binpath) + path.delimiter + (process.env.PATH || '') },
+            timeout: 60000,
         });
         let outputData = '';
         let errorData = '';
-        // TODO?
+        const debugOutput = platform === 'debug'
+            ? fs.createWriteStream(path.join(this.sessionDir, 'debug.out')) : null;
+        if (debugOutput) childProcess.stdout.pipe(debugOutput);
+        const appendOutput = (existing: string, data: Buffer) =>
+            (existing + data.toString()).slice(0, 1024 * 1024);
         childProcess.stdout.on('data', (data) => {
-            outputData += data.toString();
+            outputData = appendOutput(outputData, data);
         });
         childProcess.stderr.on('data', (data) => {
-            errorData += data.toString();
+            errorData = appendOutput(errorData, data);
         });
         return new Promise((resolve, reject) => {
+            let spawnError: NodeJS.ErrnoException;
+            childProcess.on('error', (err) => { spawnError = err; });
+            if (debugOutput) debugOutput.on('error', reject);
             childProcess.on('close', async (code) => {
-                if (code === 0) {
-                    if (platform === 'debug') {
-                        resolve(this.processDebugInfo(step));
+                try {
+                    if (debugOutput && !debugOutput.closed) {
+                        await new Promise<void>((done, fail) => {
+                            debugOutput.once('close', done);
+                            debugOutput.once('error', fail);
+                        });
+                    }
+                    const scrub = (s: string) => {
+                        let clean = replaceAll(s, this.sessionDir + path.sep, '');
+                        clean = replaceAll(clean, this.sessionDir, '');
+                        clean = replaceAll(clean, this.rootdir + path.sep, '');
+                        clean = replaceAll(clean, this.rootdir, '');
+                        return clean;
+                    };
+                    const cleanArgs = args.map((a) => scrub(a));
+                    const stdioEntry: ToolStdioEntry = {
+                        channel: 'server',
+                        tool: this.tool.name,
+                        command: formatCommandLine([command, ...cleanArgs]),
+                        stdout: clampStdioStream(scrub(outputData)),
+                        stderr: clampStdioStream(scrub(errorData || (spawnError ? `Unable to start ${command}: ${spawnError.code || 'execution error'}` : ''))),
+                        exitCode: !spawnError && typeof code === 'number' ? code : -1,
+                    };
+                    if (!spawnError && code === 0) {
+                        try {
+                            const outRes = platform === 'debug'
+                                ? await this.processDebugInfo(step)
+                                : await this.tool.processOutput(step, outfile);
+                            if ('output' in outRes || 'errors' in outRes) {
+                                outRes.stdio = [stdioEntry];
+                            }
+                            resolve(outRes);
+                        } catch (err) {
+                            resolve({ errors: [{ line: 0, msg: scrub(String(err)) }], stdio: [stdioEntry] });
+                        }
                     } else {
-                        resolve(this.tool.processOutput(step, outfile));
+                        errorData = scrub(errorData || stdioEntry.stderr || 'Tool terminated without an exit code.');
+                        let errorResult = await this.tool.processErrors(step, errorData);
+                        if (errorResult.errors.length === 0) {
+                            errorResult.errors.push({ line: 0, msg: `Build failed.\n\n${errorData}` });
+                        }
+                        errorResult.stdio = [stdioEntry];
+                        resolve(errorResult);
                     }
-                } else {
-                    errorData = replaceAll(errorData, this.sessionDir, '');
-                    errorData = replaceAll(errorData, this.rootdir, '');
-                    // remove folder paths
-                    let errorResult = await this.tool.processErrors(step, errorData);
-                    if (errorResult.errors.length === 0) {
-                        errorResult.errors.push({ line: 0, msg: `Build failed.\n\n${errorData}` });
-                    }
-                    resolve(errorResult);
+                } catch (err) {
+                    reject(err);
                 }
             });
         });
@@ -328,6 +343,9 @@ export class ServerBuildEnv {
             if (step.tool == 'llvm-mos' && isOutputResult(result)) {
                 // do the debug info
                 const debugInfo = await this.build(step, 'debug');
+                if ('stdio' in debugInfo && debugInfo.stdio && debugInfo.stdio.length) {
+                    result.stdio = (result.stdio || []).concat(debugInfo.stdio);
+                }
                 if (isOutputResult(debugInfo)) {
                     result.listings = debugInfo.listings;
                     result.symbolmap = debugInfo.symbolmap;
@@ -335,8 +353,8 @@ export class ServerBuildEnv {
             }
             return result;
         } catch (err) {
-            return { errors: [{ line: 0, msg: err.toString() }] };
+            const message = replaceAll(replaceAll(String(err), this.sessionDir, ''), this.rootdir, '');
+            return { errors: [{ line: 0, msg: message }] };
         }
     }
 }
-

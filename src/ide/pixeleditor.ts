@@ -1513,7 +1513,7 @@ export class ImageChooser {
       viewer.gapBits = this.gapBits;
       viewer.recreate();
       viewer.canvas.style.width = (viewer.displayWidth * cscale) + 'px'; // TODO
-      viewer.canvas.title = '$' + hex(i);
+      viewer.canvas.title = 'Image $' + hex(i) + '. Click to select.';
       viewer.updateImage(imdata);
       $(viewer.canvas).addClass('asset_cell');
       $(viewer.canvas).click((e) => {
@@ -1683,7 +1683,7 @@ export class PaletteColorPicker {
       viewer.canvas.style.height = '16px';
       viewer.updateImage(imdata);
       $(viewer.canvas).addClass('asset_cell');
-      $(viewer.canvas).attr('title', '$' + hex(i) + '  #' + hex(rgb2bgr(imdata[0] & 0xffffff), 6));
+      $(viewer.canvas).attr('title', 'Color $' + hex(i) + ' (#' + hex(rgb2bgr(imdata[0] & 0xffffff), 6) + '). Click to select.');
       $(viewer.canvas).click(() => {
         this.setCurrent(i);
         this.onpick(i);
@@ -2322,4 +2322,3 @@ export class TwoWayMapper extends PixNode {
     return true;
   }
 }
-

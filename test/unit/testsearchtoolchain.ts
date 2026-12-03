@@ -13,7 +13,7 @@ function makeFs(files: { [path: string]: string }) {
   const paths = Object.keys(files).sort();
   return {
     mainPath: 'main.c',
-    platform_id: 'nes',
+    platform_id: 'c64',
     iterateFiles: (cb: any) => {},
     getToolForFilename: () => 'cc65',
     queryWorker: async (msg: any) => {
@@ -128,6 +128,34 @@ describe('ToolchainSource', function () {
     assert.strictEqual((ts as any).isSearchable('/share/cc65/include/nes.o'), false);
     assert.strictEqual((ts as any).isSearchable('/lib/binary.bin'), false);
     assert.strictEqual((ts as any).isSearchable('/scripts/makefile'), true); // no ext
+    assert.strictEqual((ts as any).isSearchable('/common/c64/c64.wiz'), true);
+  });
+
+  it('does not publish headers from a previous project after invalidation', async function () {
+    let release: (result: any) => void;
+    let requested: () => void;
+    const requestStarted = new Promise<void>(resolve => { requested = resolve; });
+    const oldProject = makeFs({ '/share/cc65/include/old.h': '#define OLD_VALUE 1' });
+    const oldQuery = oldProject.queryWorker;
+    oldProject.queryWorker = async msg => {
+      if (msg.listshared === '/share/cc65/include') {
+        requested();
+        return new Promise(resolve => { release = resolve; });
+      }
+      return oldQuery(msg);
+    };
+    setProjectProvider(() => oldProject);
+    const source = new ToolchainSource();
+    const oldLoad = source.ready();
+    await requestStarted;
+    source.invalidate();
+    const newProject = makeFs({ '/share/cc65/include/new.h': '#define NEW_VALUE 1' });
+    setProjectProvider(() => newProject);
+    await source.ready();
+    release({ output: ['/share/cc65/include/old.h'] });
+    await oldLoad;
+    assert.deepStrictEqual(source.getFileNames(), ['/share/cc65/include/new.h']);
+    assert.deepStrictEqual(source.getSymbols().map(s => s.name), ['NEW_VALUE']);
   });
 
   it('should handle missing worker gracefully', async function () {

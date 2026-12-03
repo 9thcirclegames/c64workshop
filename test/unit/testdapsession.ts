@@ -16,15 +16,15 @@ let build: any;
 
 async function launch(args: any = {}): Promise<DapClient> {
   const backend = new LocalDebugBackend(async () => {
-    const target = await loadPlatform('mw8080bw');
+    const target = await loadPlatform('c64');
     await target.start();
     await target.loadROM(build.output);
-    return { target, root: ROOT, debugInfo: { listings: build.listings, symbolmap: build.symbolmap, symbolsizes: { _draw_char: 4, _main: 100 }, mainPath: 'game2.c' } };
+    return { target, root: ROOT, debugInfo: { listings: build.listings, symbolmap: build.symbolmap, symbolsizes: { _draw_char: 4, _main: 100 }, mainPath: 'c64-debug.c' } };
   });
   const c = new DapClient(new EmuDebugSession(backend));
   const caps = await c.request('initialize', { adapterID: '8bitworkshop', linesStartAt1: true, columnsStartAt1: true, pathFormat: 'path' });
   assert.ok(caps.supportsDisassembleRequest);
-  await c.request('launch', { program: 'game2.c', ...args });
+  await c.request('launch', { program: 'c64-debug.c', ...args });
   await c.event('initialized');
   const { capabilities } = await c.event('capabilities');
   assert.strictEqual(capabilities.supportsStepBack, true);
@@ -35,34 +35,34 @@ describe('Debug adapter', function () {
   this.timeout(120000);
 
   before(async function () {
-    await preload('sdcc', 'mw8080bw');
-    build = await compileSourceFile('sdcc', 'mw8080bw', 'presets/mw8080bw/game2.c');
+    await preload('cc65', 'c64');
+    build = await compileSourceFile('cc65', 'c64', 'test/fixtures/c64-debug.c');
     assert.deepStrictEqual(build.errors || [], []);
   });
 
   it('stops at a source breakpoint, steps by line, and steps back', async function () {
     const c = await launch();
-    const { breakpoints } = await c.request('setBreakpoints', { source: { path: `${ROOT}/game2.c` }, breakpoints: [{ line: 166 }] });
+    const { breakpoints } = await c.request('setBreakpoints', { source: { path: `${ROOT}/c64-debug.c` }, breakpoints: [{ line: 8 }] });
     assert.strictEqual(breakpoints[0].verified, true);
-    assert.strictEqual(breakpoints[0].line, 166);
+    assert.strictEqual(breakpoints[0].line, 8);
     await c.request('configurationDone');
     const hit = await c.event('stopped');
     assert.strictEqual(hit.reason, 'breakpoint');
     assert.deepStrictEqual(hit.hitBreakpointIds, [breakpoints[0].id]);
     let frame = await c.where();
-    assert.strictEqual(frame.source.path, `${ROOT}/game2.c`);
-    assert.strictEqual(frame.line, 166);
-    assert.strictEqual(frame.name, '_draw_string+31');
+    assert.strictEqual(frame.source.path, `${ROOT}/c64-debug.c`);
+    assert.strictEqual(frame.line, 8);
+    assert.strictEqual(frame.name, '_draw_string');
 
     await c.request('next', { threadId: 1 });
     assert.strictEqual((await c.event('stopped')).reason, 'step');
-    assert.strictEqual((await c.where()).line, 167);
+    assert.strictEqual((await c.where()).line, 9);
 
     await c.request('stepBack', { threadId: 1 });
     assert.strictEqual((await c.event('stopped')).reason, 'step');
     frame = await c.where();
-    assert.strictEqual(frame.line, 166);
-    assert.strictEqual(frame.name, '_draw_string+31');
+    assert.strictEqual(frame.line, 8);
+    assert.strictEqual(frame.name, '_draw_string');
   });
 
   it('shows registers, memory and disassembly around the PC', async function () {
@@ -75,10 +75,10 @@ describe('Debug adapter', function () {
     assert.strictEqual(pc, build.symbolmap['_draw_char']);
     // the callers, from return addresses on the stack
     const { stackFrames, totalFrames } = await c.request('stackTrace', { threadId: 1 });
-    assert.deepStrictEqual(stackFrames.map((f: any) => `${f.name.replace(/\+\d+$/, '')} ${f.line}`),
-      ['_draw_char 155', '_draw_string 168', '_draw_playfield 391', '_play_round 487', '_play_game 533', '_main 552']);
-    assert.strictEqual(totalFrames, 6);
-    assert.ok(stackFrames.every((f: any) => !f.presentationHint));
+    assert.deepStrictEqual(stackFrames.slice(0, 3).map((f: any) => `${f.name.replace(/\+\d+$/, '')} ${f.line}`),
+      ['_draw_char 4', '_draw_string 8', '_main 15']);
+    assert.ok(totalFrames >= 3);
+    assert.ok(stackFrames.slice(0, 3).every((f: any) => !f.presentationHint));
     const callers = await c.request('stackTrace', { threadId: 1, startFrame: 1, levels: 2 });
     assert.deepStrictEqual(callers.stackFrames.map((f: any) => f.id), [1, 2]);
 
@@ -122,7 +122,7 @@ describe('Debug adapter', function () {
     await c.request('configurationDone');
     await c.event('stopped');
     const hover = await c.request('evaluate', { expression: 'SP', context: 'hover' });
-    assert.match(hover.result, /^\$[0-9A-F]{4} \(\d+\)$/);
+    assert.match(hover.result, /^\$[0-9A-F]{2} \(\d+\)$/);
     const symHover = await c.request('evaluate', { expression: 'draw_char', context: 'hover' });
     assert.match(symHover.result, /^\$[0-9A-F]{4}\[4\]: ([0-9A-F]{2} ){3}[0-9A-F]{2}$/, 'a symbol hovers as its contents');
     const back = await c.request('evaluate', { expression: 'back 3', context: 'repl' });

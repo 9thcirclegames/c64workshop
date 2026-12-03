@@ -128,9 +128,8 @@ var includeInThisContext = function(path) {
     vm.runInThisContext(code, path);
 };
 
-var femto8_spec = JSON.parse(fs.readFileSync('presets/verilog/femto8.json'));
-var femto16_spec = JSON.parse(fs.readFileSync('presets/verilog/femto16.json'));
-var riscv_spec = JSON.parse(fs.readFileSync('presets/verilog/riscv.json'));
+var femto16_spec = JSON.parse(fs.readFileSync('test/fixtures/assembler-femto16.json'));
+var riscv_spec = JSON.parse(fs.readFileSync('test/fixtures/assembler-riscv.json'));
 
 
 var assembler = require("gen/worker/assembler.js");

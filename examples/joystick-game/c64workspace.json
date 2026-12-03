@@ -1,0 +1,30 @@
+{
+  "name": "Joystick Game",
+  "category": "Examples: Games & Demos (C)",
+  "language": "c",
+  "main": "main.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "JOYSTICK GAME",
+    "id": "64",
+    "prgName": "JOYGAME",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "joygame",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

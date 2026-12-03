@@ -13,14 +13,21 @@ export interface DocInfo {
 function isBannerLine(line: string): boolean {
   const stripped = line.trim();
   if (stripped.length === 0) return false;
-  const nonBanner = stripped.replace(/[*\-=\/#]/g, '');
+  const nonBanner = stripped.replace(/[*\-=\/#;]/g, '');
   return nonBanner.length === 0 || nonBanner.length / stripped.length < 0.2;
 }
 
 /** Extract section from a banner comment line */
 function extractBannerSection(line: string): string | null {
   let stripped = line.trim();
-  stripped = stripped.replace(/^\s*\/\*\*?/,'').replace(/\*\/$/,'').replace(/^#\s?/,'').trim();
+  stripped = stripped
+    .replace(/^\s*\/\*\*?/, '')
+    .replace(/\*\/$/, '')
+    .replace(/^[#;]+\s?/, '')
+    .replace(/^\/\/+\s?/, '')
+    .replace(/[-=*]+$/g, '')
+    .replace(/^[-=*]+/g, '')
+    .trim();
   if (/^[A-Z][A-Z0-9 _]*$/.test(stripped) && stripped.length <= 40) {
     return stripped;
   }
@@ -30,7 +37,8 @@ function extractBannerSection(line: string): string | null {
 /** Extract doc info from lines above position `lineNo` (1-based). */
 export function extractDocComment(
   lines: string[],
-  lineNo: number
+  lineNo: number,
+  allowSemicolon: boolean = false
 ): DocInfo | null {
   const docLines: string[] = [];
   let section: string | null = null;
@@ -42,21 +50,30 @@ export function extractDocComment(
   }
   if (i < 0) return null;
 
-  // Check for doc block (/** ... */)
-  const docBlockRegex = /^\s*\/\*\*(.*)\*\/\s*$/;
+  // Check for single-line doc block (/** ... */ or /* ... */)
+  const docBlockRegex = /^\s*\/\*\*?(.*?)\*\/\s*$/;
   const docBlockMatch = lines[i].match(docBlockRegex);
 
-  if (docBlockMatch) {
+  if (docBlockMatch && !isBannerLine(lines[i])) {
     docLines.push(docBlockMatch[1].trim());
     i--;
     while (i >= 0) {
       const m = lines[i].match(docBlockRegex);
-      if (m) {
+      if (m && !isBannerLine(lines[i])) {
         docLines.unshift(m[1].trim());
         i--;
       } else {
         break;
       }
+    }
+  } else if (lines[i].trim().endsWith('*/') && !lines[i].trim().startsWith('/*')) {
+    // Multi-line /* ... */ block comment ending above the symbol
+    while (i >= 0) {
+      const raw = lines[i].trim();
+      docLines.unshift(raw);
+      const reachedStart = raw.startsWith('/*');
+      i--;
+      if (reachedStart) break;
     }
   } else {
     // Collect plain comments above (no blank line between)
@@ -75,7 +92,11 @@ export function extractDocComment(
         i--;
         continue;
       }
-      if (line.startsWith('//') || line.startsWith('/*')) {
+      if (
+        line.startsWith('//') ||
+        line.startsWith('/*') ||
+        (allowSemicolon && line.startsWith(';'))
+      ) {
         docLines.unshift(line);
         i--;
       } else {
@@ -93,13 +114,13 @@ function parseDocLines(lines: string[], sectionOverride?: string | null): DocInf
   const cleaned: string[] = [];
   for (let line of lines) {
     // Strip leading //
-    line = line.replace(/^\s*\/\/\s*/, '').trim();
+    line = line.replace(/^\s*\/\/+\s*/, '').trim();
     // Strip leading /* */ style
-    line = line.replace(/^\s*\/\*/, '').replace(/\*\/\s*$/, '').trim();
+    line = line.replace(/^\s*\/\*\*?/, '').replace(/\*\/\s*$/, '').trim();
     // Strip leading * (common in block comments)
-    line = line.replace(/^\s*\*\s*/, '').trim();
-    // Strip ;; decoration
-    line = line.replace(/^;;\s/, '').trim();
+    line = line.replace(/^\s*\*\s?/, '').trim();
+    // Strip leading ; (assembly comments: ;, ;;, ;;;)
+    line = line.replace(/^\s*;+\s?/, '').trim();
     // Strip leading # decoration
     line = line.replace(/^#\s/, '').trim();
     // Collapse multiple spaces
@@ -138,14 +159,27 @@ function parseDocLines(lines: string[], sectionOverride?: string | null): DocInf
 }
 
 /** Extract doc info from a trailing comment on the same line */
-export function extractTrailingComment(line: string): string | undefined {
-  const trailingSlash = line.match(/\/\/\s*(.*)$/);
+export function extractTrailingComment(line: string, allowSemicolon: boolean = false): string | undefined {
+  const trailingSlash = line.match(/\/\/+\s*(.*)$/);
   if (trailingSlash && trailingSlash[1]) {
     return trailingSlash[1].trim();
   }
   const trailingBlock = line.match(/\/\*\s*(.*?)\*\/\s*$/);
   if (trailingBlock && trailingBlock[1]) {
     return trailingBlock[1].trim();
+  }
+  if (allowSemicolon) {
+    let inSingle = false;
+    let inDouble = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === "'" && !inDouble) inSingle = !inSingle;
+      else if (ch === '"' && !inSingle) inDouble = !inDouble;
+      else if (ch === ';' && !inSingle && !inDouble) {
+        const rest = line.slice(i + 1).replace(/^;+\s*/, '').trim();
+        return rest.length > 0 ? rest : undefined;
+      }
+    }
   }
   return undefined;
 }

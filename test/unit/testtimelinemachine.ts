@@ -1,19 +1,14 @@
 import assert from "assert";
-import fs from "fs";
 import { describe, it } from "mocha";
 import { mockAudio, mockGlobals } from "../../src/tools/nodemock";
 
 mockGlobals();
 mockAudio();
 
-// imported after the globals are mocked -- the machine pulls in the audio
-// classes that live on globalThis
-import { Midway8080 } from "../../src/machine/mw8080bw";
-import { GalaxianScrambleMachine } from "../../src/machine/galaxian";
-import { Devel6502 } from "../../src/machine/devel";
+import { MOS6502 } from "../../src/common/cpu/MOS6502";
 import { EmuHalt } from "../../src/common/emu";
 import { hashState as hashAnyState } from "../../src/common/statehash";
-import { NullProbe } from "../../src/common/devices";
+import { BasicScanlineMachine, NullProbe } from "../../src/common/devices";
 import { History } from "../../src/common/history";
 import {
   compareTimestamps,
@@ -23,21 +18,39 @@ import {
   timestampsEqual,
 } from "../../src/common/timeline";
 
-// MachineCore against a real machine: a Z80 BasicScanlineMachine running a
-// real ROM. The fake machine in testtimeline.ts pins the semantics; this pins
-// that they survive contact with an emulator whose advanceFrame() restarts the
-// scanline loop and whose state is typed arrays.
+// Exercise the real 6502 core and scanline machinery without another platform.
+class Test6502Machine extends BasicScanlineMachine {
+  cpuFrequency = 1000000;
+  defaultROMSize = 0x8000;
+  canvasWidth = 1;
+  numVisibleScanlines = 1;
+  numTotalScanlines = 20;
+  cpuCyclesPerLine = 1000;
+  sampleRate = 0;
+  cpu = new MOS6502();
+  ram = new Uint8Array(0x8000);
+
+  constructor() { super(); this.connectCPUMemoryBus(this); }
+  read(a: number) { return a < 0x8000 ? this.ram[a] : this.rom[a - 0x8000]; }
+  write(a: number, v: number) { if (a < 0x8000) this.ram[a] = v; }
+  startScanline() { }
+  drawScanline() { }
+  // Model frame-tail work that must not leak into a mid-frame trap state.
+  postFrame() { this.ram[0x7fff]++; }
+}
 
 function newCore() {
-  const m = new Midway8080();
-  m.connectVideo(new Uint32Array(m.canvasWidth * m.numVisibleScanlines));
-  m.loadROM(new Uint8Array(fs.readFileSync('./test/roms/mw8080bw/game2.c.rom')));
+  const m = new Test6502Machine();
+  const rom = new Uint8Array(0x8000);
+  rom.set([0xee, 0x0b, 0x20, 0x4c, 0x00, 0x80]); // INC $200b; JMP $8000
+  rom[0x7ffc] = 0; rom[0x7ffd] = 0x80;
+  m.loadROM(rom);
   m.reset();
   return { m, core: new MachineCore(m) };
 }
 
 // cheap order-sensitive checksum over the whole machine state
-function hashState(m: Midway8080): number {
+function hashState(m: Test6502Machine): number {
   const s: any = m.saveState();
   let h = 0x811c9dc5;
   const mix = (v: number) => { h = Math.imul(h ^ (v & 0xff), 0x01000193) >>> 0; };
@@ -145,7 +158,7 @@ describe('History on a real machine', function () {
   });
 
   it('finds when a memory location was last written, after the fact', function () {
-    const WATCH = 0x200b;   // written a couple of times early in the ROM
+    const WATCH = 0x200b;
 
     const { m, core } = newCore();
     const hist = new History(core, { checkpointInterval: 5 });
@@ -171,18 +184,11 @@ describe('History on a real machine', function () {
   });
 });
 
-// A trap stops the CPU loop, not the frame: galaxian's advanceFrame() still
-// advances its graphics, decrements the watchdog and raises an NMI after the
-// loop exits. A core stopped mid-frame must show the state at the stop, not
-// the state after that tail ran.
+// A trap stops the CPU loop, not the frame's tail work.
 describe('MachineCore break state', function () {
 
   function newGalaxian() {
-    const m = new GalaxianScrambleMachine();
-    m.connectVideo(new Uint32Array(m.canvasWidth * m.numVisibleScanlines));
-    m.loadROM(new Uint8Array(fs.readFileSync('./test/roms/galaxian-scramble/shoot2.c.rom')));
-    m.reset();
-    return { m, core: new MachineCore(m) };
+    return newCore();
   }
 
   it('shows the state at the trap, not after the frame tail', function () {
@@ -238,7 +244,7 @@ describe('MachineCore on a 6502 that halts', function () {
       0x02,               // 800c       kil
     ]);
     rom[0x7ffc] = 0x00; rom[0x7ffd] = 0x80;
-    const m = new Devel6502();
+    const m = new Test6502Machine();
     m.loadROM(rom);
     m.reset();
     return { m, core: new MachineCore(m) };

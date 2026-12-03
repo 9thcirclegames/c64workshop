@@ -315,18 +315,14 @@ describe("explicit build directives (//#symbol, //#flag, //#tooldef)", function 
 describe("platform tool config resolution", function () {
 
   it("resolves per-platform, root-base, and default configs", function () {
-    assert.strictEqual(getPlatformToolConfig('cc65', 'nes').wasiFSZip, 'cc65-fs-nes.zip');
-    assert.strictEqual(getPlatformToolConfig('cc65', 'atari8-800').wasiFSZip, 'cc65-fs-atari8.zip');
+    assert.strictEqual(getPlatformToolConfig('cc65', 'c64').wasiFSZip, 'cc65-fs-c64.zip');
+    assert.strictEqual(getPlatformToolConfig('cc65', 'c64.vc64').wasiFSZip, 'cc65-fs-c64.zip');
     assert.strictEqual(getPlatformToolConfig('sdcc').wasiFSZip, 'sdcc-fs.zip');
-    assert.strictEqual(getPlatformToolConfig('sdcc', 'sms-sms-libcv').preloadFS, 'sdcc'); // root base 'sms'
-    assert.strictEqual(getPlatformToolConfig('dasm', 'nes'), undefined);
+    assert.strictEqual(getPlatformToolConfig('sdcc', 'c64').wasiFSZip, 'sdcc-fs.zip');
+    assert.strictEqual(getPlatformToolConfig('dasm', 'c64'), undefined);
   });
 
-  it("routes oscar64 to the target machine for each platform", function () {
-    // oscar64 defaults to the C64; atari8 needs -tm=atari (and emits a XEX)
-    assert.deepStrictEqual(extraArgsFor('oscar64', getPlatformToolConfig('oscar64', 'atari8-800').buildArgs), ['-tm=atari']);
-    assert.deepStrictEqual(extraArgsFor('oscar64', getPlatformToolConfig('oscar64', 'atari8').buildArgs), ['-tm=atari']);
-    assert.deepStrictEqual(extraArgsFor('oscar64', getPlatformToolConfig('oscar64', 'nes').buildArgs), ['-tm=nes']);
+  it("uses the C64 default target for oscar64", function () {
     assert.deepStrictEqual(extraArgsFor('oscar64', getPlatformToolConfig('oscar64', 'c64').buildArgs), []);
     assert.deepStrictEqual(defineArgs('oscar64', ['FOO=1']), ['-dFOO=1']);
   });
@@ -345,7 +341,7 @@ describe("tool define/symbol formatting", function () {
 
   it("formats link symbols per tool", function () {
     assert.deepStrictEqual(linkSymbolArgs("ld65", ["A=1"]), ["-D", "A=1"]);
-    assert.deepStrictEqual(linkSymbolArgs("sdldz80", ["A=1"]), ["-g", "A=1"]);
+    assert.deepStrictEqual(linkSymbolArgs("sdld6808", ["A=1"]), ["-g", "A=1"]);
     assert.deepStrictEqual(linkSymbolArgs("cc65", ["A=1"]), []);
   });
 
@@ -354,7 +350,7 @@ describe("tool define/symbol formatting", function () {
     assert.deepStrictEqual(extraArgsFor("cc65", args), ["-O3"]);
     assert.deepStrictEqual(extraArgsFor("ca65", args), ["-as"]);
     assert.deepStrictEqual(extraArgsFor("ld65", args), ["-x"]);
-    assert.deepStrictEqual(extraArgsFor("sdldz80", args), ["-x"]);
+    assert.deepStrictEqual(extraArgsFor("sdld6808", args), ["-x"]);
   });
 
 });

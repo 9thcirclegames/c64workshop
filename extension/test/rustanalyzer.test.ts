@@ -5,13 +5,11 @@ import {
 
 describe('rust-analyzer settings', function () {
   it('recognizes a urust project by platform or tool', function () {
-    for (var platform of ['nes', 'vcs', 'c64', 'atari8-800', 'apple2', 'vic20', 'zx', 'devel-6502',
-      'coleco', 'msx', 'gb', 'atari7800'])
+    for (var platform of ['c64', 'c64.wasm', 'c64.mame'])
       assert.ok(isUrustProject(platform), platform);
-    assert.ok(isUrustProject('nes', 'urust'));
-    assert.ok(!isUrustProject('nes', 'cc65'));
-    assert.ok(!isUrustProject('cpc'), 'cpc has no urust target');
-    assert.ok(!isUrustProject('verilog'), 'verilog has no urust target');
+    assert.ok(isUrustProject('c64', 'urust'));
+    assert.ok(!isUrustProject('c64', 'cc65'));
+    assert.ok(!isUrustProject('unknown'));
     assert.ok(!isUrustProject(undefined));
   });
 

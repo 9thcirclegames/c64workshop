@@ -6,10 +6,10 @@ import { Z80 } from "./cpu/ZilogZ80";
 import { AnimationTimer, ControllerPoller, EmuHalt, RasterVideo, drawCrosshair, dumpRAM } from "./emu";
 import { byteToASCII, hex, invertMap, printFlags } from "./util";
 import { FileData, Segment } from "./workertypes";
-import { getToolForFilename_6502, getToolForFilename_6809, getToolForFilename_arm32, getToolForFilename_z80 } from "./toolselect";
+import { getToolForFilename_6502 } from "./toolselect";
 
 // moved to toolselect.ts; re-exported for the platform modules
-export { getToolForFilename_6502, getToolForFilename_6809, getToolForFilename_arm32, getToolForFilename_z80 };
+export { getToolForFilename_6502 };
 
 import { SampledAudio } from "./audio";
 import { CPU6809 } from "./cpu/6809";
@@ -97,6 +97,11 @@ export interface Platform {
   resume(): void;
   /** Hosts that own their audio (Javatari) implement this so the mute button reaches it. */
   setMuted?(muted: boolean): void;
+  /** Optional focus and gesture-unlock hooks for iframe-hosted runtimes (VirtualC64). */
+  focus?(): void;
+  isFocused?(): boolean;
+  isAudioBlocked?(): boolean;
+  onFocusChange?(listener: (focused: boolean) => void): () => void;
   loadROM(title: string, rom: any, origin?: number); // TODO: Uint8Array
   loadBIOS?(title: string, rom: Uint8Array);
   getROMExtension?(rom: FileData): string;
@@ -687,7 +692,7 @@ export abstract class Base6502Platform extends BaseDebugPlatform {
     return disassemble6502(pc, read(pc), read(pc + 1), read(pc + 2));
   }
   getToolForFilename = getToolForFilename_6502;
-  getDefaultExtensions() { return [".c", ".sdcc", ".cpp", ".o64", ".acme", ".xa", ".ca65", ".dasm", ".ecs", ".wiz"]; };
+  getDefaultExtensions() { return [".c", ".sdcc", ".cpp", ".o64", ".tass", ".acme", ".xa", ".ca65", ".dasm", ".wiz"]; };
 
   getDebugCategories() {
     return ['CPU', 'ZPRAM', 'Stack'];
@@ -810,7 +815,6 @@ export abstract class BaseZ80Platform extends BaseDebugPlatform {
     return n;
   }
 
-  getToolForFilename = getToolForFilename_z80;
   getDefaultExtensions() { return [".c", ".sdcc", ".ns", ".s", ".scc", ".sgb", ".z", ".wiz"]; };
   // TODO: Z80 opcode metadata
   //this.getOpcodeMetadata = function() { }
@@ -873,7 +877,6 @@ export abstract class Base6809Platform extends BaseZ80Platform {
   }
   getDefaultExtensions() { return [".c", ".lwasm", ".xasm"]; };
   //this.getOpcodeMetadata = function() { }
-  getToolForFilename = getToolForFilename_6809;
   getDebugCategories() {
     return ['CPU', 'Stack'];
   }
@@ -1142,6 +1145,13 @@ export abstract class BaseMachinePlatform<T extends Machine> extends BaseDebugPl
         }
       }
     }
+    // [c64lp] Wave 2B: optional overlay on the emulator frame (raster line,
+    // sprite boxes), set by the C64 panels view; absent = zero cost
+    const c64lpOverlay = (this as any).c64lpOverlay;
+    if (c64lpOverlay && this.video) {
+      const ctx = this.video.getContext();
+      if (ctx) c64lpOverlay(ctx, this.video.width, this.video.height);
+    }
   }
 
   advanceFrameClock(trap, step) {
@@ -1227,7 +1237,7 @@ export abstract class Base6502MachinePlatform<T extends Machine> extends BaseMac
 
   getOpcodeMetadata = getOpcodeMetadata_6502;
   getToolForFilename(fn) { return getToolForFilename_6502(fn); }
-  getDefaultExtensions() { return [".c", ".cpp", ".o64", ".acme", ".xa", ".ca65", ".dasm", ".ecs", ".wiz"]; }
+  getDefaultExtensions() { return [".c", ".cpp", ".o64", ".tass", ".acme", ".xa", ".ca65", ".dasm", ".wiz"]; }
 
   disassemble(pc: number, read: (addr: number) => number): DisasmLine {
     return disassemble6502(pc, read(pc), read(pc + 1), read(pc + 2));
@@ -1255,7 +1265,6 @@ export abstract class BaseZ80MachinePlatform<T extends Machine> extends BaseMach
   }
 
   //getOpcodeMetadata     = getOpcodeMetadata_z80;
-  getToolForFilename = getToolForFilename_z80;
   getDefaultExtensions() { return [".c", ".ns", ".s", ".scc", ".sgb", ".z", ".wiz"]; }
 
   getDebugCategories() {
@@ -1285,7 +1294,6 @@ export abstract class BaseZ80MachinePlatform<T extends Machine> extends BaseMach
 
 export abstract class Base6809MachinePlatform<T extends Machine> extends BaseMachinePlatform<T> {
 
-  getToolForFilename = getToolForFilename_6809;
   getDefaultExtensions() { return [".c", ".lwasm", ".xasm"]; }
 
   getDebugCategories() {

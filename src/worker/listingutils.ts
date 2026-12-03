@@ -3,6 +3,7 @@
 // main.a (4): error: Unknown Mnemonic 'xxx'.
 
 import { SourceLine, WorkerError } from "../common/workertypes";
+import { appendEmscriptenStderr } from "./stdio";
 
 // at 2: warning 190: ISO C forbids an empty source file
 export const re_msvc = /[/]*([^( ]+)\s*[(](\d+)[)]\s*:\s*(.+?):\s*(.*)/;
@@ -21,6 +22,7 @@ const re_warning = /^\s*warning\b/i;
 
 export function msvcErrorMatcher(errors: WorkerError[]) {
     return function (s: string) {
+        appendEmscriptenStderr(s);
         var matches = re_msvc.exec(s) || re_msvc2.exec(s);
         if (matches) {
             var errline = parseInt(matches[2]);
@@ -41,6 +43,7 @@ export function msvcErrorMatcher(errors: WorkerError[]) {
 
 export function makeErrorMatcher(errors: WorkerError[], regex, iline: number, imsg: number, mainpath: string, ifilename?: number) {
     return function (s) {
+        appendEmscriptenStderr(s);
         var matches = regex.exec(s);
         if (matches) {
             var err: WorkerError = {
@@ -123,7 +126,10 @@ export function parseSourceLines(code: string, lineMatch, offsetMatch, funcMatch
     var lines = [];
     var lastlinenum = 0;
     var lastpath: string;
+    var lastEntry: any = null;
     var state = { segment: '', func: '', funcbase: 0 };
+    var insnWithCyclesRe = /^\s*([0-9A-F]{4,8})\s+([0-9A-F][0-9A-F r]*[0-9A-F])\s+\[([0-9 ]+)\]/i;
+    var anySrcCommentRe = /^\s+\d+\s+;\s*(?:<stdin>|\/?[^\s:]+\.[^:\s]+):\s*\d+:/i;
     for (var line of code.split(re_crlf)) {
         parseSegFunc(line, segMatch, funcMatch, state);
 
@@ -131,18 +137,41 @@ export function parseSourceLines(code: string, lineMatch, offsetMatch, funcMatch
         if (linem && linem[1]) {
             lastlinenum = parseInt(linem[1]);
             lastpath = linem[2]; // optional source file, for listings that mix files
-        } else if (lastlinenum) {
-            var linem = offsetMatch.exec(line);
-            if (linem && linem[1]) {
-                var offset = parseInt(linem[1], 16);
-                lines.push({
+            lastEntry = null;
+            continue;
+        }
+        if (anySrcCommentRe.test(line)) {
+            lastlinenum = 0;
+            lastEntry = null;
+            continue;
+        }
+        if (lastlinenum) {
+            var offm = offsetMatch.exec(line);
+            if (offm && offm[1]) {
+                var offset = parseInt(offm[1], 16);
+                lastEntry = {
                     line: lastlinenum,
                     offset: offset - state.funcbase,
                     segment: state.segment,
                     func: state.func,
                     ...(lastpath ? { path: lastpath } : {})
-                });
+                };
+                lines.push(lastEntry);
                 lastlinenum = 0;
+            }
+        }
+        if (lastEntry) {
+            var insnm = insnWithCyclesRe.exec(line);
+            if (insnm) {
+                var insns = insnm[2].trim();
+                var cyc = parseInt(insnm[3].trim(), 10) || 0;
+                if (!lastEntry.insns) {
+                    lastEntry.insns = insns;
+                    lastEntry.iscode = cyc > 0;
+                    if (cyc > 0) lastEntry.cycles = cyc;
+                } else if (cyc > 0) {
+                    lastEntry.cycles = (lastEntry.cycles || 0) + cyc;
+                }
             }
         }
     }

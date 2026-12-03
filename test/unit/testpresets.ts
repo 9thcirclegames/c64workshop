@@ -14,7 +14,7 @@ import {
 //  - inline data blocks must contain exactly the number of words required by fmt
 //  - #embed'd binary files must exist and have exactly the required byte length
 
-const PRESETS_DIR = path.join(process.cwd(), 'presets');
+const PRESETS_DIR = path.join(process.cwd(), 'examples');
 
 const TEXT_EXTENSIONS = new Set(['.c', '.h', '.a', '.s', '.asm', '.dasm', '.v', '.inc', '.cfg', '.mac', '.rs']);
 
@@ -72,7 +72,7 @@ describe('Presets (asset editor blocks)', function () {
   });
 
   it('should find a reasonable number of asset declarations', function () {
-    assert.ok(scanned.length > 100, `only found ${scanned.length} asset declarations in presets/`);
+    assert.ok(scanned.length > 0, 'no C64 asset declarations found');
   });
 
   it('should have no parse errors in asset headers', function () {

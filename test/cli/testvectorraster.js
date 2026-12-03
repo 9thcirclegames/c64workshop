@@ -1,7 +1,6 @@
 
 var assert = require('assert');
 var { VectorRaster } = require('../../gen/common/vectorraster.js');
-var { loadPlatform } = require('../../gen/tools/emutarget.js');
 
 function lit(r) {
     var n = 0;
@@ -52,17 +51,5 @@ describe('VectorRaster', function () {
         r.drawLine(0, 128, 255, 128, 255, 2); // green
         assert(column(r, 100, 8) > 200);
         assert(column(r, 100, 0) < 50);
-    });
-});
-
-describe('headless vector platform', function () {
-    this.timeout(60000);
-    it('has a screen of the configured size', async function () {
-        var target = await loadPlatform('vector-ataricolor');
-        target.vectorSize = 256;
-        await target.start();
-        var video = target.getVideo();
-        assert.equal(video.width, 256);
-        assert.equal(video.height, 256);
     });
 });

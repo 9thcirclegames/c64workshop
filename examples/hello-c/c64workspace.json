@@ -1,0 +1,30 @@
+{
+  "name": "Hello World",
+  "category": "Tutorials: C",
+  "language": "c",
+  "main": "helloc.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "HELLO C",
+    "id": "64",
+    "prgName": "HELLOC",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "helloc",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

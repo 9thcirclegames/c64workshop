@@ -1,0 +1,30 @@
+{
+  "name": "Sprites in the Borders",
+  "category": "Tutorials: C",
+  "language": "c",
+  "main": "test_border_sprites.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "SPRITES IN BORDE",
+    "id": "64",
+    "prgName": "TEST_BORDER_SPRI",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "test_border_sprites",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

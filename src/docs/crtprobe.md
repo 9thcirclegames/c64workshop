@@ -16,7 +16,6 @@ Activity is color-coded:
 | --- | --- |
 | Grey ramp | Execute (shade reflects stack depth, so call depth is visible) |
 | Blue | Memory write |
-| Cyan | VRAM write |
 | Light blue | I/O write |
 | Green | I/O read |
 | Green fill | Wait |

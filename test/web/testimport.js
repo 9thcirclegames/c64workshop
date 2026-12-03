@@ -63,12 +63,12 @@ exports['test import GitHub'] = async function (browser) {
     browser.expect.url().to.contain(`file=${FILE}`)
     browser.expect.url().to.contain(`repo=${REPO.replace('/', '%2F')}`)
 
-    await browser.url(`${IDEURL}?platform=apple2`)
+    await browser.url(`${IDEURL}?platform=c64`)
         .waitForElementNotVisible('#error_alert')
         .waitForElementVisible('#emuscreen')
         .waitForElementVisible('.emuvideo')
 
-    browser.expect.url().to.contain(`platform=apple2`)
+    browser.expect.url().to.contain(`platform=c64`)
     browser.expect.url().to.not.contain(`repo=${REPO.replace('/', '%2F')}`)
 
     await browser.url(`${IDEURL}?platform=${PLATFORM}&file=${PRESETFILE}`)

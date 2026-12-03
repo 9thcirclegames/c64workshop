@@ -14,11 +14,10 @@ import { FileData, WorkerMessage } from "../../src/common/workertypes";
 // ways and compare them. Both go through src/common/projectcore.ts; this
 // checks the parts that stay separate -- file lookup and tool selection.
 
-// the IDE serves presets from presets/<base platform>/ (WebPresetsFileSystem)
-class DiskPresetsFileSystem implements ProjectFilesystem {
-  constructor(readonly dir: string) { }
+class DiskWorkspaceFileSystem implements ProjectFilesystem {
+  constructor(readonly wsDir: string) { }
   async getFileData(p: string): Promise<FileData> {
-    const fp = path.join('presets', this.dir, p);
+    const fp = path.join(this.wsDir, p);
     if (!fs.existsSync(fp) || !fs.statSync(fp).isFile()) return null;
     return bytesToFileData(p, new Uint8Array(fs.readFileSync(fp)));
   }
@@ -27,12 +26,16 @@ class DiskPresetsFileSystem implements ProjectFilesystem {
 }
 
 async function ideMessage(e: PresetEntry, mainPath: string): Promise<WorkerMessage> {
-  const dir = getBasePlatform(e.platform);
+  const wsDir = path.dirname(path.join('examples', e.preset));
   const plat = new PLATFORMS[e.platform](null);
   const msgs: WorkerMessage[] = [];
   const worker = { postMessage: (m: WorkerMessage) => msgs.push(m) };
-  const proj = new CodeProject(worker as any, e.platform, plat, new DiskPresetsFileSystem(dir));
-  proj.filedata[mainPath] = fs.readFileSync(path.join('presets', e.preset), 'utf-8');
+  const proj = new CodeProject(worker as any, e.platform, plat, new DiskWorkspaceFileSystem(wsDir));
+  const wsCfgPath = path.join(wsDir, 'c64workspace.json');
+  if (fs.existsSync(wsCfgPath)) {
+    proj.filedata['c64workspace.json'] = fs.readFileSync(wsCfgPath, 'utf-8');
+  }
+  proj.filedata[mainPath] = fs.readFileSync(path.join('examples', e.preset), 'utf-8');
   proj.mainPath = mainPath;
   await proj.sendBuild();
   return msgs.find((m) => m.buildsteps);
@@ -64,15 +67,15 @@ describe('IDE/CLI build message parity', function () {
 
   it('should build every preset the same way in the IDE and CLI', async () => {
     const presets = await listPresets();
-    assert.ok(presets.length > 100, 'found ' + presets.length + ' presets');
+    assert.ok(presets.length > 0, 'no C64 presets found');
+    assert.ok(presets.every(e => e.platform === 'c64'), 'unexpected platform in presets');
     const diffs: string[] = [];
     for (const e of presets) {
-      const dir = getBasePlatform(e.platform);
-      const mainPath = e.buildAs || e.preset.substring(dir.length + 1);
+      const mainPath = e.buildAs || path.posix.basename(e.preset);
       let ide: any, cli: any;
       try {
         ide = normalize(await ideMessage(e, mainPath));
-        cli = normalize(await buildSourceFileMessage(null, e.platform, path.join('presets', e.preset), e.buildAs));
+        cli = normalize(await buildSourceFileMessage(null, e.platform, path.join('examples', e.preset), e.buildAs));
       } catch (err) {
         diffs.push(`${e.preset}: ${err}`);
         continue;

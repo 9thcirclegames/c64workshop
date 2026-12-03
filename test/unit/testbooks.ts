@@ -6,17 +6,13 @@ import { BOOKS, BOOK_DEMOS, bookFor, firstVisitDemo, pickRandomBookDemo } from "
 
 describe('bookFor', function () {
   it('finds the book for a platform and its variants', function () {
-    assert.equal(bookFor('nes')?.id, 'nes');
-    assert.equal(bookFor('nes-asm')?.id, 'nes');
-    assert.equal(bookFor('vcs.mame')?.id, 'vcs');
-    assert.equal(bookFor('verilog-vga')?.id, 'verilog');
     assert.equal(bookFor('c64')?.id, 'c64');
+    assert.equal(bookFor('c64.wasm')?.id, 'c64');
+    assert.equal(bookFor('c64.vc64')?.id, 'c64');
   });
 
-  it('covers only the arcade platforms in the arcade book', function () {
-    for (var p of ['mw8080bw', 'vicdual', 'galaxian-scramble', 'vector-z80color', 'williams-z80'])
-      assert.equal(bookFor(p)?.id, 'arcade', p);
-    for (var p of ['williams', 'vector-ataricolor', 'coleco', 'gb', 'msx', 'apple2'])
+  it('does not advertise books for removed platforms', function () {
+    for (var p of ['nes', 'vcs', 'williams', 'coleco', 'gb', 'msx', 'apple2'])
       assert.equal(bookFor(p), undefined, p);
   });
 });
@@ -30,7 +26,7 @@ describe('BOOK_DEMOS', function () {
   it('demos belong to their book and exist on disk', function () {
     for (var demo of BOOK_DEMOS) {
       assert.equal(bookFor(demo.platform)?.id, demo.book, demo.platform);
-      const file = path.join('presets', demo.platform, demo.file);
+      const file = path.join('examples', demo.file);
       assert.ok(fs.existsSync(file), file);
     }
   });
@@ -42,10 +38,11 @@ describe('pickRandomBookDemo', function () {
       assert.ok(BOOK_DEMOS.includes(pickRandomBookDemo(() => r)), String(r));
   });
 
-  it('spreads over the whole list', function () {
+  it('can select every available demo', function () {
     var seen = new Set<string>();
-    for (var i = 0; i < 100; i++) seen.add(pickRandomBookDemo().file);
-    assert.ok(seen.size > 1, 'picks more than one demo');
+    for (var i = 0; i < BOOK_DEMOS.length; i++)
+      seen.add(pickRandomBookDemo(() => i / BOOK_DEMOS.length).file);
+    assert.equal(seen.size, BOOK_DEMOS.length);
   });
 });
 

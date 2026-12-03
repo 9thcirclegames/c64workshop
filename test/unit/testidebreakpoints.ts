@@ -5,19 +5,13 @@ import { EmuTarget, loadPlatform } from "../../src/tools/emutarget";
 
 // The IDE arms breakpoints with platform.runToPC() / runEvalAtPC() and runs
 // frames with the platform, not through DebugController, so the CLI's tests
-// never exercised it. On vcs.jt4 it compared the CPU state's PC, which the
-// Javatari core saves one past the opcode, so almost no address could fire
-// and the few that did stopped on the wrong instruction. See
-// doc/notes/ide-breakpoints.md.
+// never exercised it. Every recorded instruction must be reachable.
 //
 // Every instruction the program runs in a frame must be reachable, and the
 // stop must report the address that was asked for.
 
 const ROMS = {
-    'vcs.jt4': 'test/roms/vcs/brickgame.rom',
-    'apple2': 'test/roms/apple2/cosmic.c.rom',
     'c64': 'test/roms/c64/climber.c.rom',
-    'gb': 'test/roms/gb/cpu_instrs.gb',
 };
 const MAX_TARGETS = 40;
 

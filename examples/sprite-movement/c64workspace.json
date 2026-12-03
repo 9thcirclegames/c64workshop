@@ -1,0 +1,30 @@
+{
+  "name": "Sprite Movement",
+  "category": "Tutorials: C",
+  "language": "c",
+  "main": "joymove.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "SPRITE MOVEMENT",
+    "id": "64",
+    "prgName": "JOYMOVE",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "joymove",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

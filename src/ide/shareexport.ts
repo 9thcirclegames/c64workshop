@@ -1,8 +1,9 @@
 import { OutputSoundFile, TAPFile } from '../common/audio/CommodoreTape';
-import { compressLZG, encodeBase64Url, getBasePlatform, getFilenameForPath, getFilenamePrefix, loadScript } from '../common/util';
-import { alertError, alertInfo, setWaitDialog, setWaitProgress } from './dialogs';
-import { getCurrentEditorFilename, getCurrentMainFilename, getCurrentOutput, getCurrentProject, getPlatformStore, getWorkerParams, platform, platform_id, projectWindows } from './ui';
+import { compressLZG, encodeBase64Url, getBasePlatform, getFilenamePrefix, loadScript } from '../common/util';
+import { alertError, setWaitDialog, setWaitProgress } from './dialogs';
+import { getCurrentEditorFilename, getCurrentMainFilename, getCurrentOutput, getCurrentProject, getPlatformStore, platform, platform_id, projectWindows } from './ui';
 import { saveAs } from "file-saver";
+import { addArchiveFiles, ArchiveFile } from './projectfiles';
 
 declare var GIF;
 
@@ -56,65 +57,6 @@ function get8bitworkshopLink(linkqs: string, fn: string, hash?: string) {
     return fulllink;
 }
 
-function _downloadCassetteFile_apple2(e) {
-    var addr = getWorkerParams()?.code_start;
-    loadScript('lib/c2t.js').then(() => {
-        var stdout = '';
-        var print_fn = function (s) { stdout += s + "\n"; }
-        var c2t = window['c2t']({
-            noInitialRun: true,
-            print: print_fn,
-            printErr: print_fn
-        });
-        var FS = c2t['FS'];
-        var rompath = getCurrentMainFilename() + ".bin";
-        var audpath = getCurrentMainFilename() + ".wav";
-        FS.writeFile(rompath, getCurrentOutput(), { encoding: 'binary' });
-        var args = ["-2bc", rompath + ',' + addr.toString(16), audpath];
-        c2t.callMain(args);
-        var audout = FS.readFile(audpath, { 'encoding': 'binary' });
-        if (audout) {
-            var blob = new Blob([audout], { type: "audio/wav" });
-            saveAs(blob, audpath);
-            stdout += "Then connect your audio output to the cassette input, turn up the volume, and play the audio file.";
-            alertInfo(stdout);
-        }
-    });
-}
-
-export function _downloadCassetteFile_vcs(e) {
-    loadScript('lib/makewav.js').then(() => {
-        let stdout = '';
-        let print_fn = function (s) { stdout += s + "\n"; }
-        var prefix = getFilenamePrefix(getCurrentMainFilename());
-        let rompath = prefix + ".bin";
-        let audpath = prefix + ".wav";
-        let _makewav = window['makewav']({
-            noInitialRun: false,
-            print: print_fn,
-            printErr: print_fn,
-            arguments: ['-ts', '-f0', '-v10', rompath],
-            preRun: (mod) => {
-                let FS = mod['FS'];
-                FS.writeFile(rompath, getCurrentOutput(), { encoding: 'binary' });
-            }
-        });
-        _makewav.ready.then((makewav) => {
-            let args = [rompath];
-            makewav.run(args);
-            console.log(stdout);
-            let FS = makewav['FS'];
-            let audout = FS.readFile(audpath, { 'encoding': 'binary' });
-            if (audout) {
-                let blob = new Blob([audout], { type: "audio/wav" });
-                saveAs(blob, audpath);
-                stdout += "\nConnect your audio output to the SuperCharger input, turn up the volume, and play the audio file.";
-                alertInfo(stdout);
-            }
-        });
-    });
-}
-
 function _downloadCassetteFile_c64(e) {
     var prefix = getFilenamePrefix(getCurrentMainFilename());
     let audpath = prefix + ".tap";
@@ -136,8 +78,6 @@ function _downloadCassetteFile_c64(e) {
 
 export function _getCassetteFunction() {
     switch (getBasePlatform(platform_id)) {
-        case 'vcs': return _downloadCassetteFile_vcs;
-        case 'apple2': return _downloadCassetteFile_apple2;
         case 'c64': return _downloadCassetteFile_c64;
     }
 }
@@ -177,7 +117,7 @@ export function _downloadROMImage(e) {
 
 export function _downloadSourceFile(e) {
     var text = projectWindows.getCurrentText();
-    if (!text) return false;
+    if (text == null) return false;
     var blob = new Blob([text], { type: "text/plain;charset=utf-8" });
     saveAs(blob, getCurrentEditorFilename(), { autoBom: false });
 }
@@ -188,15 +128,18 @@ async function newJSZip() {
 }
 
 export async function _downloadProjectZipFile(e) {
-    var zip = await newJSZip();
-    getCurrentProject().iterateFiles((id, data) => {
-        if (data) {
-            zip.file(getFilenameForPath(id), data);
-        }
-    });
-    zip.generateAsync({ type: "blob" }).then((content) => {
+    try {
+        var zip = await newJSZip();
+        const files: ArchiveFile[] = [];
+        getCurrentProject().iterateFiles((id, data) => {
+            if (data != null) files.push({ path: id, data });
+        });
+        addArchiveFiles(zip, files);
+        const content = await zip.generateAsync({ type: "blob" });
         saveAs(content, getCurrentMainFilename() + "-" + getBasePlatform(platform_id) + ".zip");
-    });
+    } catch (error) {
+        alertError('Could not export the project. Check its file paths and try again.');
+    }
 }
 
 export function _downloadSymFile(e) {
@@ -215,16 +158,17 @@ export async function _downloadAllFilesZipFile(e) {
     setWaitDialog(true);
     try {
         var i = 0;
-        await Promise.all(keys.map((path) => {
+        const files = await Promise.all(keys.map((path) => {
             return getPlatformStore().getItem(path).then((text) => {
                 setWaitProgress(i++ / (keys.length + 1));
-                if (text) {
-                    zip.file(path, text as any);
-                }
+                return text != null ? { path, data: text as string | Uint8Array } : null;
             });
         }));
+        addArchiveFiles(zip, files.filter((file): file is ArchiveFile => file != null));
         var content = await zip.generateAsync({ type: "blob" });
         saveAs(content, getBasePlatform(platform_id) + "-all.zip");
+    } catch (error) {
+        alertError('Could not export the workspace. Check its file paths and try again.');
     } finally {
         setWaitDialog(false);
     }
@@ -285,4 +229,3 @@ export function _recordVideo() {
         f();
     });
 }
-

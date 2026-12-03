@@ -1,4 +1,5 @@
 import DOMPurify from "dompurify";
+import { renderGlyphIcons } from "./icons";
 
 export function setWaitDialog(b: boolean) {
     if (b) {
@@ -16,10 +17,11 @@ export function setWaitProgress(prog: number) {
 
 export function alertError(s: string) {
     setWaitDialog(false);
-    bootbox.alert({
+    const dialog = bootbox.alert({
         title: '<span class="glyphicon glyphicon-alert" aria-hidden="true"></span> Alert',
         message: DOMPurify.sanitize(s)
     });
+    renderGlyphIcons(dialog[0]);
 }
 
 export function alertInfo(s: string) {
@@ -31,4 +33,3 @@ export function fatalError(s: string) {
     alertError(s);
     throw new Error(s);
 }
-

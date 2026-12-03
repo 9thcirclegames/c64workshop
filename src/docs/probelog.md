@@ -14,7 +14,7 @@ collapsed):
 - The instruction column shows the disassembly of the code executing at
   that clock.
 - The remaining columns list what the instruction did — reads, writes,
-  I/O and VRAM accesses, stack pushes and pops, and interrupts — with
+  I/O accesses, stack pushes and pops, and interrupts — with
   addresses and, where relevant, values.
 
 Write operations are colored differently from reads so they stand out.

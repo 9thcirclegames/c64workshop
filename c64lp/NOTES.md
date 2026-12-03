@@ -1,0 +1,285 @@
+# c64lp — NOTES (Wave 2B working notes)
+
+Gaps found while building the panels, and the changes proposed to close them.
+Per the 2B.0 rule, chips library internals (`chips/chips/*.h`) are not modified;
+the WASM glue (`chips/wasm/c64.c`) is this project's own code and may be extended.
+
+## Gaps
+
+1. **VIC view of memory — resolved without touching the WASM glue.** The VIC
+   fetches RAM everywhere except the CHAR ROM windows ($1000-$1FFF, $9000-$9FFF);
+   those bytes are readable from TS through `machine.biosarr` (offset 0x2000,
+   see `chips/wasm/c64.c` desc and `BaseWASMMachine.allocateBIOS`). So
+   `C64StateProvider.readMemory(addr, 'vic')` serves the VIC view from
+   `saveState().ram` + `biosarr`; no `machine_vic_read` export needed.
+2. **Probe events reach JS only per frame, not per tick.** `copyProbeData()`
+   (`src/common/wasmplatform.ts:218`) copies the WASM probe buffer after
+   `advanceFrame` returns, so a JS trap cannot see individual bus events during
+   a run. Consequence for 2B.7: "stop when this address is written" is
+   implemented post-hoc (scan the frame's probe buffer, then `History.seek` to
+   the exact step), and `findLast` already covers "find the last write".
+   A live per-tick watchpoint would need a hook inside the WASM tick loop.
+3. **Probe buffer is capped and truncates silently.** `PROBE_BUFFER_MAX`
+   (500k entries, `chips/wasm/probe.h`) — a frame is ~19.6k ticks with up to a
+   few events each, so it fits, but a pathological frame would drop the tail
+   without a flag. Also, once allocated, `logProbe` keeps writing (capped) on
+   every tick even with no probe connected; panels must disconnect the probe
+   when closed (`EmuCore.connectProbe(null)`).
+4. **VIC internals (badline, sprite DMA, raster counter rc) live at struct
+   offsets** in `m6569_t` (`chips/chips/m6569.h`), reachable via
+   `getDebugStateOffset(3)` but not at stable named offsets from TS. 2B.0
+   therefore marks them `source: 'unavailable'`; 2B.2 derives bad lines from
+   probe `DMA_READ` events instead of struct offsets.
+5. **No cartridge lines.** `chips/systems/c64.h` has no EXROM/GAME handling
+   (only `c64_quickload`), so the 2B.1 memory map is $01-based only; cartridge
+   ROM would show as RAM.
+6. **Two C64 environments.** `c64` (Chips WASM: rewind, probe, raster, internals)
+   vs `c64.vc64` (VirtualC64 iframe: peek/poke + register dump only, no
+   saveState/probe/timeline). `C64Capabilities` exposes the difference; panels
+   degrade to register views on vc64.
+
+## Decisions
+
+- i18n: `c64lp/i18n/` with `en` + `it` dictionaries, English fallback,
+  `t(key, params)`; locale from `navigator.language`/`LANG`, overridable at
+  runtime (the panels view has an EN/IT toggle).
+- `snapshot(at)` seeks the core (the cursor *is* the machine position), and
+  throws on non-rewindable cores; panels check `capabilities.rewind` first.
+- Register explanations (`explain()`) are i18n strings shared with the tutor.
+- Host abstraction: `C64StateProvider` takes a `C64CoreHost` (`c64lp/panels/host.ts`).
+  `EmuCore` satisfies it structurally (CLI/DAP/headless get full rewind+probe);
+  `platformHost()` adapts the web IDE's bare `platform`, which is frame-granular
+  with no timeline — there the panels are live read-only views.
+- UI wiring: `C64PanelsView` (`c64lp/panels/ui.ts`) registered as `#c64panels`
+  in `src/ide/ui.ts` (toolbar button + `setCreateFunc`, both marked `// [c64lp]`),
+  styles in `css/c64lp.css`. Refresh is rAF-driven through `provider.refresh()`,
+  which is a no-op unless the timeline position moved (principle 5); the probe
+  is attached only while the view is visible.
+
+## Observed emulator behavior (matters for panel semantics)
+
+- `EmuCore.write()` / `machine_mem_write` reach RAM only: the $01 CPU port and
+  the I/O chips are handled inside the tick, so banking changes are tested via
+  the pure functions (`cpuRegionsFromPort`, `vicBankFromCia2`), not via writes.
+- Probe: one frame per `addLogBuffer` call, starting with `OP_FRAME`; the frame
+  number is derived at delivery time (`now().frame - (step===0 ? 1 : 0)`).
+  VIC register *reads* inside the VIC tick are not logged as bus reads; ack
+  detection therefore relies on writes to $D019 and reads of the CIA ICRs.
+- Probe cost: full decode of a frame is ~60-100k words — done once per frame
+  and only while a probe-consuming panel is visible.
+
+## Wave 3A foundation
+
+- `c64lp/gfx.ts` is the shared render layer for 3A.1/3A.2 (and the 2B panels):
+  live VIC state -> pixel buffers (0xRRGGBB). Re-exports the decoders from
+  `panels/gfx.ts` and adds `renderTextScreen` (standard + ECM), `renderMcTextScreen`,
+  `renderBitmapScreen`, `renderCharsetSheet`, `renderGlyph`, `renderSpritePixels`,
+  `renderScreen` dispatch. Palette from `src/common/c64reference.ts`.
+  Note: ECM repurposes screen-code bits 6-7 as the bg-color selector (64 glyphs);
+  standard and multicolor text use the full 8-bit code.
+
+## UX decisions (from hands-on testing)
+
+- **Language applies live, no reload.** Root cause found: the served
+  `gen/ui.js` bundle was stale (pre-`onLocaleChange`); rebuilt with
+  `node scripts/build.mjs ui`. The chain is now Settings dialog →
+  `saveSettings` + `applySettingsToAll` → `setLocale` → `onLocaleChange` →
+  every open panel re-renders. Single option `settings.language`, no per-panel
+  toggle.
+- **Overlay alignment fixed.** The old map ignored the VIC visible window.
+  Correct geometry (from `chips/m6569.h` + `systems/c64.h`): canvas x =
+  (h_count − vis_x0=8) × 8, canvas y = v_count − vis_y0=24; sprite left edge
+  at xpos + 40 px (`h_first = xpos/8 + 13`, sub-tick offset `xpos & 7`).
+  In `c64lp/panels/overlay.ts`, unit-tested.
+- **Overlay toggle moved to the emulator control bar** (`#emucontrols` button,
+  `platform.c64lpOverlayOn` + context flag), not in the panel header.
+- **Sidebar collapse:** `#sidebar_collapse` button in the Explorer header,
+  toggles `body.sidebar-collapsed`.
+- **`#mem_info` moved under the emulator screen** (inside the emulator column
+  in index.html, `position: static`), no more floating div bottom-right.
+- **Learning panels disaggregated into the Probes menu**: `#c64mem`,
+  `#c64raster`, `#c64sprites`, `#c64screen`, `#c64sid`, `#c64cia`, `#c64watch`
+  (one view per module, shared `C64PanelContext`), with strategic tooltips in
+  `viewtips.ts`. The combined `#c64panels` window is gone. Screen/sprite views
+  render real canvases via the shared `c64lp/gfx.ts` renderer; the raster view
+  has a 312-line frame bar (IRQ/DMA/current markers).
+- "Highlight current instruction" (the debug stop highlight in the
+  editor/disassembly at the current PC) is not a settings toggle; it's the
+  stopped-at line marker — described here so it's not mistaken for a setting.
+
+## UX fixes (second hands-on pass)
+
+- **mem_info styled like the rest** and kept as a tab under the emulator screen:
+  monospace 11px, panel background, `pre-wrap`, links in theme color (was
+  12pt green-on-dark with big padding and a drop shadow, floating fixed).
+- **Links reliable:** click handling is delegated on the view root
+  (`data-c64addr` / `data-c64pc`), so a re-render replacing nodes between
+  mousedown and click can no longer eat the click.
+- **One "Sonde" area:** a dedicated toolbar dropdown listing ALL sond views —
+  stock probes (CRT/Memory/Scanline/Probe Log/Symbol/Call Graph) + the C64
+  panels — instead of mixing them into the old Probes menu.
+- **No surprise bars:** opening a C64 panel no longer force-enables the
+  recorder (`_enableRecording` removed from the panel path), so the replay
+  frame/step bars above the monitor and the debug-info tab don't pop up and
+  persist; the user enables recording via the existing controls. Watchpoints
+  show the capability warning when there's no recording.
+- **Overlay toggle in the top toolbar** (`#toolbar`, `uitoolbar.add`,
+  `#c64lp_overlay_toggle`), not in `#emucontrols` (which fades on blur and ate
+  the click/focus). Hook `platform.c64lpOverlay` is registered eagerly, so the
+  button works before any panel is opened; state lives on
+  `platform.c64lpOverlayOn` + the shared `C64PanelContext.overlayOn`.
+- **Perf:** the bus probe is attached only while a probe-consuming view
+  (raster/SID/CIA/watch) is visible (`C64PanelContext.acquireProbe/releaseProbe`
+  refcount), and `C64ProbeLog` decodes lazily — `addLogBuffer` only copies the
+  raw words; decoding happens on `lastFrame` access. Render loop throttles to
+  ~8/s while the machine runs, every step while paused. Remaining WASM-side
+  cost (logProbe keeps writing into the capped 500k buffer after first use)
+  needs an emscripten rebuild of `res/c64/c64.wasm` (no emcc in this env) —
+  proposed `machine_set_probe_enabled` glue export, see gap list.
+- **Stock probe views unified** with the panels via a shared `probeview` class
+  (padding/font/background, pixelated canvases).
+- Frame decode: one `addLogBuffer` = one full frame; `OP_FRAME` sits at the
+  raster wrap, so absolute line numbers are derived from the scanline count
+  before the marker.
+
+## Content strategy decisions
+
+1. **Single content source.** All user-facing strings of the learning surfaces
+   (2B panels, warnings, `explain()`, hints) live only in `c64lp/i18n/{en,it}.ts`
+   and are rendered through `t(key, params)`. `src/common/c64reference.ts`
+   stays the data source for the (English) Reference view only — new content
+   must not be duplicated there; if it ever needs translation, move the text
+   into the dictionaries and let both consumers use `t()`.
+2. **One language option for interface + content.** `settings.language`
+   ('en' | 'it') is the only switch: persisted in localStorage, applied at boot
+   (`c64lpSetLocale(loadSettings().language)` in ui.ts) and via
+   `applySettingsToAll` → `setLocale`, which fires `onLocaleChange` so open
+   panels re-render. There is deliberately no per-panel language toggle.
+3. **Learning UX (progressive disclosure / guided mode) is parked.** The
+   current panels show full tables at once; a guided, learner-shaped flow does
+   not work well as-is and will be rethought as its own wave before building
+   more on top of it.
+
+## Resolved limits (follow-up)
+
+- **Clickable addresses:** memory-map regions, VIC layout addresses and sprite
+  data addresses in `#c64panels` open the `#memory` browser scrolled to the
+  address (`projectWindows.createOrShow('#memory').scrollToAddress(...)`);
+  screen cells open their screen-RAM address; PCs open the source line via
+  `openLocationForPC`.
+- **Frame overlay:** the panels view sets `platform.c64lpOverlay` (hook in
+  `BasePlatform.updateVideoDebugger`, marked `// [c64lp]`); a checkbox in the
+  panel header draws the current raster line/cycle and numbered sprite boxes
+  (`c64lp/panels/overlay.ts`, same linear map as the emulator crosshair).
+  Off = the callback returns immediately, zero cost per frame.
+- Remaining known limit: on `c64.vc64` the panels are register-only (iframe
+  host: peek/poke + register dump, no probe/timeline).
+
+## Fixes after in-app testing
+
+- **VirtualC64 D64 mount**: with the backend up, `/tools/c1541/rom` makes
+  `checkHas1541ROM()` true, so disk-enabled examples took the D64 path and a
+  failed `wasm_loadfile` mount threw, blocking every load. Now a failed mount
+  falls back to direct PRG boot (`fallbackReason: 'mount_failed'`, notice in
+  the output panel) — `res/vc64/runner.html`, `src/machine/vc64.ts`.
+- **Rewind on Chips in the web IDE**: `platformHost` now takes the IDE's
+  `StateRecorderImpl` (same timeline as the replay slider): `seek()` =
+  `recorder.loadFrame(frame, step)`, `supportsRewind` when a recorder + loadState
+  exist. Panels no longer show the "cannot rewind" warning on `c64`.
+- **Sprite overlay geometry**: sprite X is in VIC pixels (8 per cycle) with a
+  13-cycle (104 px) pipeline offset (`h_first = xpos/8 + 13` in m6569), so
+  `spriteBox` maps `x = (sprX + 104) * canvasW / 504`; Y is 1:1 raster lines
+  minus the 14-line top offset, as the crosshair. Test updated.
+- **Language**: global `language: en|it` in EditorSettings, selector in the
+  Settings modal (Editor tab, "Interface"), persisted in localStorage, applied
+  at boot and via `applySettingsToAll` → `c64lp/i18n.setLocale`; panels re-render
+  through `onLocaleChange`. Scope note: the Wave 2B panels and all c64lp strings
+  are bilingual; the rest of the IDE chrome is still hardcoded English — a full
+  string sweep is a separate pass.
+
+## UX round 2 (after in-app testing)
+
+- **Overlay geometry corrected** to the VIC's real visible-window mapping
+  (`chips/systems/c64.h`: vis_x=64px → 8 cycles, vis_y=24, canvas 392x272 1:1,
+  8 px/cycle; sprite left edge = sprX + 104 pipeline px − 64 = sprX + 40):
+  `c64lp/panels/overlay.ts` now maps cycle→`(c−8)*8`, line→`L−24`,
+  sprite→`(sprX+40, sprY−24, 24x21)`. (The pre-existing raster crosshair in
+  `getRasterCanvasPosition` uses an approximate map; left untouched.)
+- **Panel organization**: intro line + one learning hint per section
+  (`hint.*` i18n keys), so each panel says what to look at.
+- **No fake-screen block**: the 40x25 screen grid renders on the normal panel
+  background (`.c64lp-screen` transparent, thin border); no z-index/position
+  overlays anywhere in `css/c64lp.css` — the panel is a regular docked window.
+- **Probes vs Learning separation**: dedicated `tools-group-c64` toolbar group
+  with its own icon/tooltip; new help page `src/docs/c64panels.md` (linked from
+  the button tooltip) with a table Probes (raw traces/profilers) vs C64 Panels
+  (decoded state); "Highlight Executed Lines" stays under Probes as a profiler.
+- Opening `#c64panels` auto-starts the recorder (`_enableRecording`) so the
+  timeline/rewind the panels rely on exists; `platformHost.now()` uses the
+  recorder counters while recording, else `platform.frameCount` (fixes frozen
+  content/overlay when recording was off).
+
+## UX round 3 (after in-app testing)
+
+- **Single "Sonde" menu**: the old "Probes" dropdown was merged into one
+  `tools-group-sonde` menu — stock 8bitworkshop probes, then the C64 learning
+  panels, then the profiling actions (Analyze CPU Timing, Highlight Executed
+  Lines). Button id kept as `probesMenuButton` so `syncNavigationState` still
+  highlights it when any probe view is active. The menu is enabled also on
+  `c64.vc64` (panels degrade via capabilities even without `startProbing`).
+  "Highlight Executed Lines" = colors source lines by execution heat over
+  recent frames via the probe (`SourceEditor.tracingEnabled`).
+- **Overlay hook fixed**: the `c64lpOverlay` hook was being assigned inside
+  the view-registration block, but `startPlatform()` (`ui.ts`) recreates the
+  global `platform` *after* that block ran, so the hook landed on a stale
+  platform object and never fired. Now the `C64PanelContext` is module-level
+  (`getC64Ctx()`, lazy, bound to the *current* platform) and the hook is
+  installed in `startPlatform()` immediately after `platform = new
+  PLATFORMS[...]`, resetting `c64lpCtx` on platform switch. The toolbar toggle
+  (`#c64lp_overlay_toggle`, top toolbar above the emuscreen) only flips
+  `platform.c64lpOverlayOn`; `updateVideoDebugger` calls the hook every frame
+  and the hook no-ops when off (zero cost).
+
+## UX round 4 (after in-app testing)
+
+- **Rewind restored**: the rewind timeline only exists while the StateRecorder
+  is attached (`platform.setRecorder`, i.e. "recording"). Wave 2B panels used
+  to auto-enable it; removing that made Chips C64 stop rewinding and the
+  panels show their "cannot rewind" warning. Now `toggleToolView()` calls
+  `_enableRecording()` when a sonde view is opened (stock probes via
+  `PROBE_VIEW_IDS` or any `#c64*` panel) on platforms with `setRecorder`, so
+  rewind/seek and the debug-info work out of the box again.
+- **"Stato interno" sond panel** (`#c64state`, first entry in the Sonde menu):
+  the machine's own debug categories (`getDebugCategories()` = CPU, ZPRAM,
+  Stack, PLA, CIA, VIC, SID) rendered as a proper docked panel with clickable
+  category tabs and styled `<pre>` output (`c64lp/panels/ui.ts` `C64StatePanel`,
+  hooks `debugCategories/debugInfo/saveState` wired in `getC64Ctx()`), instead
+  of the raw `mem_info` text blob. i18n keys `panel.state.title`, `hint.state`,
+  `cap.state.off` (en/it); CSS `.c64lp-tabs/.c64lp-tab/.c64lp-debuginfo`.
+  Test: `testc64view.ts` "internal-state view ..." (49 passing total).
+- **Highlight Executed Lines** (answered to user): a profiler action, not a
+  view — toggles `SourceEditor.tracingEnabled`; while on, the bus probe records
+  executed PCs and the source editor tints lines by execution heat over recent
+  frames, so hot paths are visible at a glance.
+
+## UX round 5
+
+- **mem_info suppressed on C64**: `showDebugInfo()` now returns early (and
+  hides `#mem_info`) when `platform_id` starts with `c64`. The blob under the
+  emulator screen read the exact same data as the Sonde panel —
+  `platform.getDebugInfo(category, state)` with categories
+  CPU/ZPRAM/Stack/PLA/CIA/VIC/SID from `src/machine/c64.ts` — so nothing is
+  lost; the "Stato interno" panel (#c64state) shows it live instead. Other
+  platforms keep the stock mem_info behavior.
+
+## UX round 6 — dead-code cleanup (fork is C64-only)
+
+- Verified `PLATFORMS` in this fork registers only `c64`, `c64.wasm`,
+  `c64.vc64` (`src/platform/_index.ts`, `src/platform/c64.ts`), so the
+  "other platforms keep stock mem_info" branch was dead. Removed it:
+  `showDebugInfo()` now unconditionally does nothing (internal state lives in
+  Sonde → "Stato interno" `#c64state`, same `getDebugInfo` data), the
+  `#mem_info`/`#mem_info_msg` markup is gone from `index.html`, all
+  `mem_info` CSS rules removed from `css/ui.css`, and `hideDebugInfo()` plus
+  the now-unused `lastDebugInfo`/`debugCategory` vars and the
+  `highlightDifferences` import were cleaned out of `ui.ts`.

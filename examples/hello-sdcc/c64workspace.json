@@ -1,0 +1,30 @@
+{
+  "name": "Hello World (SDCC)",
+  "category": "Tutorials: Other Languages",
+  "language": "c",
+  "main": "hello-sdcc.c",
+  "assembler": "sdcc",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "HELLO SDCC",
+    "id": "64",
+    "prgName": "HELLO-SDCC",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "hello-sdcc",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

@@ -26,13 +26,13 @@ describe('toolchain filesystem packages', function () {
   this.timeout(60000);
 
   it('loads a package and keeps its data intact', async function () {
-    await preload('sdcc');
-    var meta = fsMeta['sdcc'];
-    assert.ok(meta, 'the sdcc filesystem package was not loaded');
-    assert.ok(meta.files.length > 0, 'the sdcc package has no files');
+    await preload('wiz', 'c64');
+    var meta = fsMeta['wiz'];
+    assert.ok(meta, 'the wiz filesystem package was not loaded');
+    assert.ok(meta.files.length > 0, 'the wiz package has no files');
     // the package data must be the file on disk, byte for byte
-    var datafile = path.resolve(toolRoot(), 'src/worker/fs/fssdcc.data');
-    assert.equal(getFilesystemSize('sdcc'), fs.statSync(datafile).size);
+    var datafile = path.resolve(toolRoot(), 'src/worker/fs/fswiz.data');
+    assert.equal(getFilesystemSize('wiz'), fs.statSync(datafile).size);
   });
 
   it('wraps binary data in a blob without losing bytes', async function () {

@@ -19,7 +19,13 @@ function parseACMESymbolTable(text: string) {
     return symbolmap;
 }
 
-function parseACMEReportFile(text: string) {
+function formatACMEBytes(raw: string, truncated?: boolean): string {
+    const pairs = raw.match(/[0-9a-f]{2}/gi) || [];
+    const spaced = pairs.join(" ");
+    return truncated ? spaced + "..." : spaced;
+}
+
+export function parseACMEReportFile(text: string) {
     var listings : CodeListingMap = {};
     var listing : CodeListing;
     var lines = text.split("\n");
@@ -28,20 +34,24 @@ function parseACMEReportFile(text: string) {
         // ; ******** Source: hello.acme
         var m1 = line.match(/^;\s*[*]+\s*Source: (.+)$/);
         if (m1) {
-            var file = m1[1];
+            var file = m1[1].trim();
             listings[file] = listing = {
                 lines: [],
             };
             continue;
         }
         //    15  0815 201b08             		jsr init_text		; write line of text
-        var m2 = line.match(/^(\d+)\s+([0-9a-f]+)\s+([0-9a-f]+)/i);
+        var m2 = line.match(/^(\d+)\s+([0-9a-f]+)\s+([0-9a-f]+)(\.{3})?(?:\s+(.*))?$/i);
         if (m2) {
             if (listing) {
+                var rest = (m2[5] || "").replace(/;.*$/, "").trim();
+                var stmt = rest.replace(/^[A-Za-z_@.][A-Za-z0-9_@.]*:\s*/, "").trim();
+                var isDirective = !stmt || stmt.startsWith("!") || stmt.startsWith("*") || stmt.startsWith("=");
                 listing.lines.push({
                     line: parseInt(m2[1]),
                     offset: parseInt(m2[2], 16),
-                    insns: m2[3],
+                    insns: formatACMEBytes(m2[3], Boolean(m2[4])),
+                    iscode: !isDirective && !m2[4],
                 });
             }
         }

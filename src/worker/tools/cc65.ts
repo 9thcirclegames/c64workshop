@@ -1,6 +1,7 @@
 
+import { getOpcodeMetadata_6502 } from "../../common/baseplatform";
 import { defineArgs, extraArgsFor, linkSymbolArgs, getSharedFileSystemName } from "../../common/toolmeta";
-import { CodeListingMap, WorkerError } from "../../common/workertypes";
+import { CodeListingMap, SourceLine, WorkerError } from "../../common/workertypes";
 import { BuildStep, BuildStepResult, gatherFiles, staleFiles, populateFiles, fixParamsWithDefines, applyAsmProjectParams, putWorkFile, populateExtraFiles, store, populateEntry, anyTargetChanged, processEmbedDirective } from "../builder";
 import { re_crlf, makeErrorMatcher, hasErrors } from "../listingutils";
 import { parseCC65DbgSizes, parseCC65ModuleRanges } from "./cc65dbg";
@@ -61,7 +62,7 @@ export function parseCA65Listing(asmfn: string, code: string, symbols, segments,
     var linenum = 0;
     var srclinenum = 0;
     let curpath = asmfn || '';
-    // TODO: only does .c functions, not all .s files
+    let lastDbgLine: SourceLine | null = null;
     for (var line of code.split(re_crlf)) {
         linenum++;
         var dbgm = dbgLineMatch.exec(line);
@@ -81,19 +82,24 @@ export function parseCA65Listing(asmfn: string, code: string, symbols, segments,
                     var funcofs = symbols[funcm[3]];
                     if (typeof funcofs === 'number') {
                         segofs = funcofs - offset;
-                        //console.log(funcm[3], funcofs, '-', offset);
                     }
                 }
             }
         }
-        if (dbg && dbgm && dbgtype == 'line') {
-            //console.log(dbgm[5], dbgm[6], offset, segofs);
-            lines.push({
-                path: dbgm[5],
-                line: parseInt(dbgm[6]),
-                offset: offset + segofs,
-                insns: null
-            });
+        if (dbg && dbgm) {
+            if (dbgtype == 'line') {
+                lastDbgLine = {
+                    path: dbgm[5],
+                    line: parseInt(dbgm[6]),
+                    offset: offset + segofs,
+                    insns: null
+                };
+                lines.push(lastDbgLine);
+            } else {
+                lastDbgLine = null;
+            }
+        } else if (dbg && /[.]dbg\s+line\b/.test(line)) {
+            lastDbgLine = null;
         }
         let linem = insnLineMatch.exec(line);
         let topfile = linem && linem[3] == '1';
@@ -106,15 +112,25 @@ export function parseCA65Listing(asmfn: string, code: string, symbols, segments,
             if (linem[1]) {
                 var offset = parseInt(linem[1], 16);
                 if (insns.length) {
-                    //console.log(dbg, curpath, linenum, offset, segofs, insns);
                     if (!dbg) {
                         lines.push({
                             path: curpath,
                             line: sourceLineNumbers ? srclinenum : linenum,
                             offset: offset + segofs,
                             insns: insns,
-                            iscode: true // TODO: can't really tell unless we parse it
+                            iscode: true
                         });
+                    } else if (lastDbgLine) {
+                        const firstByte = parseInt(insns.split(/\s+/)[0], 16);
+                        const meta = !isNaN(firstByte) ? getOpcodeMetadata_6502(firstByte, offset + segofs) : null;
+                        const cyc = (meta && meta.minCycles) || 0;
+                        if (!lastDbgLine.insns) {
+                            lastDbgLine.insns = insns;
+                            lastDbgLine.iscode = cyc > 0;
+                            if (cyc > 0) lastDbgLine.cycles = cyc;
+                        } else if (cyc > 0) {
+                            lastDbgLine.cycles = (lastDbgLine.cycles || 0) + cyc;
+                        }
                     }
                 } else {
                     var sym = null;
@@ -180,6 +196,21 @@ export async function assembleCA65(step: BuildStep): Promise<BuildStepResult> {
         args: [objpath],
         warnings: errors
     };
+}
+
+function resolveLinkedRelocBytes(lines: SourceLine[] | null | undefined, aout: Uint8Array) {
+    if (!lines || !aout || aout.length < 4) return;
+    const loadAddr = aout[0] | (aout[1] << 8);
+    if (loadAddr < 0x0400 || loadAddr > 0xd000) return;
+    for (const entry of lines) {
+        if (!entry.insns || !/\brr\b/i.test(entry.insns) || typeof entry.offset !== 'number') continue;
+        const parts = entry.insns.trim().split(/\s+/);
+        const baseIdx = 2 + (entry.offset - loadAddr);
+        if (baseIdx < 2 || baseIdx + parts.length > aout.length) continue;
+        entry.insns = parts
+            .map((tok, i) => (/^rr$/i.test(tok) ? aout[baseIdx + i].toString(16).toUpperCase().padStart(2, '0') : tok))
+            .join(' ');
+    }
 }
 
 export async function linkLD65(step: BuildStep): Promise<BuildStepResult> {
@@ -286,28 +317,19 @@ export async function linkLD65(step: BuildStep): Promise<BuildStepResult> {
                 lstout = lstout.split('\n\n')[1] || lstout; // remove header
                 putWorkFile(fn, lstout);
                 //const asmpath = fn.replace(/\.lst$/, '.ca65'); // TODO! could be .s
-                let isECS = step.debuginfo?.systems?.Init != null; // TODO
-                if (isECS) {
-                    var asmlines = [];
-                    var srclines = parseCA65Listing(fn, lstout, symbolmap, segments, params, true, listings);
-                    listings[fn] = {
-                        lines: [],
-                        text: lstout
-                    }
-                } else {
-                    // asmlines index the listing text (the .lst window);
-                    // srclines are the C source lines from .dbg directives
-                    var asmlines = parseCA65Listing(fn, lstout, symbolmap, segments, params, false);
-                    var srclines = parseCA65Listing('', lstout, symbolmap, segments, params, true);
-                    // an assembly-only project has no C lines, so its .s editor
-                    // needs a second asm view indexed by source line instead
-                    var asmsrclines = srclines.length ? null :
-                        parseCA65Listing(fn, lstout, symbolmap, segments, params, false, null, true);
-                    listings[fn] = {
-                        asmlines: asmlines.length ? asmlines : null,
-                        lines: srclines.length ? srclines : asmsrclines,
-                        text: lstout
-                    }
+                // asmlines index the listing text; srclines come from .dbg directives.
+                var asmlines = parseCA65Listing(fn, lstout, symbolmap, segments, params, false);
+                var srclines = parseCA65Listing('', lstout, symbolmap, segments, params, true);
+                // An assembly-only project needs a view indexed by source line.
+                var asmsrclines = srclines.length ? null :
+                    parseCA65Listing(fn, lstout, symbolmap, segments, params, false, null, true);
+                resolveLinkedRelocBytes(asmlines, aout);
+                resolveLinkedRelocBytes(srclines, aout);
+                resolveLinkedRelocBytes(asmsrclines, aout);
+                listings[fn] = {
+                    asmlines: asmlines.length ? asmlines : null,
+                    lines: srclines.length ? srclines : asmsrclines,
+                    text: lstout
                 }
             }
         }

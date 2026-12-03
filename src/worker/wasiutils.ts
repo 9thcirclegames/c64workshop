@@ -4,6 +4,7 @@ import { WorkerError } from "../common/workertypes";
 import { BuildStep, cacheBust, store } from "./builder";
 import { hasErrors, re_crlf } from "./listingutils";
 import { ensureWasiFilesystem, loadWASMBinary, makeBlob } from "./wasmutils";
+import { recordWasiStdio } from "./stdio";
 
 export function loadBlobSync(path: string) {
     var xhr = new XMLHttpRequest();
@@ -63,6 +64,8 @@ export function runWASI(wasi: WASIRunner, errors: WorkerError[]) {
         wasi.run();
     } catch (e) {
         errors.push({ line: 0, msg: "" + e });
+    } finally {
+        recordWasiStdio(wasi);
     }
 }
 
@@ -113,7 +116,12 @@ export async function runWASITool(tool: string, args: string[], opts: WASIToolOp
     }
     wasi.addPreopenDirectory(".");
     wasi.setArgs([tool, ...args]);
-    const errno = wasi.run();
+    let errno = -1;
+    try {
+        errno = wasi.run();
+    } finally {
+        recordWasiStdio(wasi, tool, args);
+    }
     console.log('exec', tool, args.join(' '));
     const stdout = wasi.fds[1].getBytesAsString().split(re_crlf).filter(s => s != '');
     if (stdout.length) console.log(stdout.join('\n'));

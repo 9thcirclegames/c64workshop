@@ -5,6 +5,7 @@
 // This module is shared by the browser/WASM tool (src/worker/tools/oscar64.ts)
 // and the native server tool (src/worker/server/buildenv.ts).
 
+import { getOpcodeMetadata_6502 } from "../../common/baseplatform";
 import { SourceVariable } from "../../common/sourcevars";
 import { CodeListingMap, Segment, SourceLine } from "../../common/workertypes";
 
@@ -107,6 +108,7 @@ export function parseOscar64Listing(asmout: string, asmfn: string) {
     let c_lineno = 0;
     let c_path = '';
     let asm_lineno = 0;
+    let lastSrcLine: SourceLine | null = null;
     // ;   2, "/test.c"
     let re_src = /^;\s*(\d+), "(.+?)"/;
     // "0801 : 0b __ __ INV" (single bank)
@@ -116,9 +118,14 @@ export function parseOscar64Listing(asmout: string, asmfn: string) {
         asm_lineno++;
         let m2 = re_src.exec(line);
         if (m2) {
-            c_lineno = parseInt(m2[1]);
+            let nextLine = parseInt(m2[1]);
             // path may be absolute; use basename for source line mapping
-            c_path = m2[2].split('/').pop();
+            let nextPath = m2[2].split('/').pop();
+            if (!lastSrcLine || lastSrcLine.line !== nextLine || lastSrcLine.path !== nextPath) {
+                c_lineno = nextLine;
+                c_path = nextPath;
+                lastSrcLine = null;
+            }
         }
         let m = re_insn.exec(line);
         if (m) {
@@ -127,6 +134,9 @@ export function parseOscar64Listing(asmout: string, asmfn: string) {
             if (/^BSS\b/.test(asm)) continue;
             let offset = parseInt(m[2], 16);
             let hex = m[3];
+            let cleanHex = hex.replace(/\s*__/g, '').trim();
+            let firstByte = parseInt(cleanHex.split(/\s+/)[0], 16);
+            let cyc = (!isNaN(firstByte) && getOpcodeMetadata_6502(firstByte, offset)?.minCycles) || 0;
             let insns = (hex + ' ' + asm).trim();
             asmlines.push({
                 line: asm_lineno,
@@ -136,13 +146,18 @@ export function parseOscar64Listing(asmout: string, asmfn: string) {
                 iscode: true,
             });
             if (c_path) {
-                srclines.push({
+                lastSrcLine = {
                     line: c_lineno,
                     path: c_path,
                     offset,
+                    insns: cleanHex,
                     iscode: true,
-                });
+                    ...(cyc > 0 ? { cycles: cyc } : {}),
+                };
+                srclines.push(lastSrcLine);
                 c_path = '';
+            } else if (lastSrcLine && cyc > 0) {
+                lastSrcLine.cycles = (lastSrcLine.cycles || 0) + cyc;
             }
         }
     }

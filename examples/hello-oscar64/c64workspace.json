@@ -1,0 +1,30 @@
+{
+  "name": "Hello Oscar64 (C++)",
+  "category": "Tutorials: Other Languages",
+  "language": "cpp",
+  "main": "hello.cpp",
+  "assembler": "oscar64",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "HELLO OSCAR64",
+    "id": "64",
+    "prgName": "HELLO",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "hello",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "name": "Raster Interrupts",
+  "category": "Tutorials: C",
+  "language": "c",
+  "main": "test_setirq.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "RASTER INTERRUPT",
+    "id": "64",
+    "prgName": "TEST_SETIRQ",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "test_setirq",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

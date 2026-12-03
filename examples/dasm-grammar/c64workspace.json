@@ -1,0 +1,30 @@
+{
+  "name": "DASM Grammar Fixture",
+  "category": "Examples: Assembly Demos",
+  "language": "asm",
+  "main": "main.dasm",
+  "assembler": "dasm",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "DASM GRAMMAR",
+    "id": "64",
+    "prgName": "MAIN",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "main",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

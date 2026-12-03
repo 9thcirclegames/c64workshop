@@ -5,7 +5,8 @@
     // up to date, so without this, editing src/ leaves gen/src/ stale.
     "include": [
         "**/*.ts",
-        "../src/**/*.ts"
+        "../src/**/*.ts",
+        "../c64lp/**/*.ts" // [c64lp]
     ],
     "compilerOptions": {
         "outDir": "../gen",

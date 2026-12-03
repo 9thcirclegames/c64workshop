@@ -1,0 +1,30 @@
+{
+  "name": "Flexible Line Distance",
+  "category": "Tutorials: C",
+  "language": "c",
+  "main": "fld.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "FLEXIBLE LINE DI",
+    "id": "64",
+    "prgName": "FLD",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "fld",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

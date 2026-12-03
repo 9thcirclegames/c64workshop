@@ -29,6 +29,7 @@ export class ProjectWindows {
   redoStack: UndoEntry[];
   titlePrefix: string;
   alerting: boolean;
+  onActiveChanged?: (id: string, view: ProjectView) => void;
 
   constructor(containerdiv: HTMLElement, project: CodeProject) {
     this.containerdiv = containerdiv;
@@ -99,6 +100,9 @@ export class ProjectWindows {
         }
       }
       this.updateTitle(id);
+    }
+    if (this.onActiveChanged) {
+      this.onActiveChanged(id, wnd);
     }
     return wnd;
   }
@@ -184,6 +188,23 @@ export class ProjectWindows {
       } else {
         this.project.updateFile(fileid, data);
         return;
+      }
+    }
+    this.redoStack = [];
+  }
+
+  /** Import a file only after its workspace write succeeds. */
+  async importFile(fileid: string, data: FileData): Promise<void> {
+    const previous = this.project.getFile(fileid);
+    await this.project.updateFilePersisted(fileid, data);
+    if (previous === data) return;
+    if (data instanceof Uint8Array) {
+      this.undoStack.push({ fileid, data: previous instanceof Uint8Array ? new Uint8Array(previous) : undefined });
+    } else {
+      const wnd = this.id2window[fileid];
+      if (wnd && wnd.setText) {
+        wnd.setText(data);
+        this.undoStack.push({ fileid });
       }
     }
     this.redoStack = [];

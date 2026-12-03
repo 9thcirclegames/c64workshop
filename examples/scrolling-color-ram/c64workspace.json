@@ -1,0 +1,30 @@
+{
+  "name": "Scrolling (Color RAM Buffering)",
+  "category": "Tutorials: C",
+  "language": "c",
+  "main": "scroll4.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "SCROLLING COLOR",
+    "id": "64",
+    "prgName": "SCROLL4",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "scroll4",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

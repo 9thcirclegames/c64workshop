@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<title>8bitworkshop IDE</title>
+<title>C64 Workshop — Player</title>
+<link rel="icon" type="image/png" href="images/icon.png">
 <meta name="googlebot" content="noindex" />
 <meta name="viewport" content="width=700, initial-scale=1, user-scalable=no">
 <style type="text/css" media="screen">
@@ -45,20 +46,11 @@ if (window.location.host.endsWith('8bitworkshop.com')) {
 
   <div id="emulator">
     <!-- emulator video -->
-    <div id="emuscreen">
-      <div id="javatari-div" style="margin:10px; display:none">
-        <div id="javatari-screen" style="margin: 0 auto; box-shadow: 2px 2px 10px rgb(60, 60, 60);"></div>
-        <div id="javatari-console-panel" style="margin: 0 auto; box-shadow: 2px 2px 10px rgb(60, 60, 60);"></div>
-      </div>
-    </div>
+    <div id="emuscreen"></div>
   </div>
 
 <script src="jquery/jquery.min.js"></script>
 
-<script src="tss/js/tss/PsgDeviceChannel.js"></script>
-<script src="tss/js/tss/MasterChannel.js"></script>
-<script src="tss/js/tss/AudioLooper.js"></script>
-<script src="tss/js/Log.js"></script>
 <script src="lib/liblzg.js"></script>
 
 <script src="gen/embedui.js" type="module"></script>

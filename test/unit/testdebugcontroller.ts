@@ -14,10 +14,10 @@ import { compileSourceFile, preload } from "../../src/tools/testlib";
 let build: any;
 
 async function open(): Promise<{ t: EmuTarget, dc: DebugController }> {
-  const t = await loadPlatform('mw8080bw');
+  const t = await loadPlatform('c64');
   await t.start();
   await t.loadROM(build.output);
-  const dc = new DebugController(t, buildDebugContext({ listings: build.listings, symbolmap: build.symbolmap, mainPath: 'game2.c' }));
+  const dc = new DebugController(t, buildDebugContext({ listings: build.listings, symbolmap: build.symbolmap, mainPath: 'c64-debug.c' }));
   return { t, dc };
 }
 
@@ -42,8 +42,8 @@ describe('DebugController', function () {
   this.timeout(120000);
 
   before(async function () {
-    await preload('sdcc', 'mw8080bw');
-    build = await compileSourceFile('sdcc', 'mw8080bw', 'presets/mw8080bw/game2.c');
+    await preload('cc65', 'c64');
+    build = await compileSourceFile('cc65', 'c64', 'test/fixtures/c64-debug.c');
     assert.deepStrictEqual(build.errors || [], []);
   });
 
@@ -83,14 +83,14 @@ describe('DebugController', function () {
   it('reports where it stopped in the source', async function () {
     const { dc } = await openAt('draw_string');
     const loc = dc.location();
-    assert.strictEqual(loc.source?.path, 'game2.c');
-    assert.ok(loc.source.line >= 164 && loc.source.line <= 171, `line ${loc.source.line}`);
+    assert.strictEqual(loc.source?.path, 'c64-debug.c');
+    assert.ok(loc.source.line >= 8 && loc.source.line <= 10, `line ${loc.source.line}`);
     assert.deepStrictEqual(loc.symbol, { name: '_draw_string', offset: 0 });
   });
 
   it('steps over a call instruction to the one after it', async function () {
     const { t, dc } = await openAt('draw_string');
-    t.runUntil(() => { const d = t.disassemble(t.getPC()); return !!d && /^CALL \$/.test(d.line); });
+    t.runUntil(() => { const d = t.disassemble(t.getPC()); return !!d && /^JSR \$/.test(d.line); });
     const pc = t.getPC();
     const size = t.disassemble(pc).nbytes;
     const depth = sp(t);
@@ -120,7 +120,7 @@ describe('DebugController', function () {
   it('steps out to the caller', async function () {
     const { t, dc } = await openAt('draw_char');
     const depth = sp(t);
-    const ret = t.read(depth) | (t.read(depth + 1) << 8);
+    const ret = ((t.read(0x100 | ((depth + 1) & 0xff)) | (t.read(0x100 | ((depth + 2) & 0xff)) << 8)) + 1) & 0xffff;
     dc.stepOut();
     assert.strictEqual(dc.runToStop().reason, 'step');
     assert.strictEqual(t.getPC(), ret);
@@ -178,10 +178,10 @@ describe('DebugController', function () {
     const script = new RunScript(t, (s: string) => { out += s; }, dc);
     script.addSymbols(build.symbolmap);
     script.run('break draw_string; over 2');
-    assert.match(out, /^\[\d+:\d+\] PC=\$[0-9A-F]{4} \(game2\.c:167\)$/m);
+    assert.match(out, /^\[\d+:\d+\] PC=\$[0-9A-F]{4} \(c64-debug\.c:\d+\)$/m);
     script.run('break draw_char');
     const depth = sp(t);
-    const ret = t.read(depth) | (t.read(depth + 1) << 8);
+    const ret = ((t.read(0x100 | ((depth + 1) & 0xff)) | (t.read(0x100 | ((depth + 2) & 0xff)) << 8)) + 1) & 0xffff;
     script.run('out');
     assert.strictEqual(t.getPC(), ret);
   });

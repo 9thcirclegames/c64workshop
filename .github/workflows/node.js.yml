@@ -5,19 +5,22 @@ name: Node.js CI
 
 on:
   push:
-    # master runs CI; release is what gets deployed to GitHub Pages.
-    branches: [ master, release ]
+    # main/master runs CI; release is what gets deployed to GitHub Pages.
+    branches: [ main, master, release ]
   pull_request:
-    branches: [ master ]
+    branches: [ main, master ]
   # Testers can build an installable VSIX from any branch on demand.
   workflow_dispatch:
 
 permissions:
   contents: write
+  packages: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     strategy:
       matrix:
         node-version: [24.x]
@@ -29,6 +32,8 @@ jobs:
       with:
         node-version: ${{ matrix.node-version }}
         cache: 'npm'
+        registry-url: https://npm.pkg.github.com
+        scope: '@9thcirclegames'
     - name: Get extension version
       id: version
       run: echo "version=$(node -p 'require("./extension/package.json").version')" >> "$GITHUB_OUTPUT"
@@ -39,7 +44,6 @@ jobs:
     - run: npm test
       env:
         TEST8BIT_GITHUB_TOKEN: ${{ secrets.TEST8BIT_GITHUB_TOKEN }}
-    - run: npm run test-verilog
     - run: npm run buildpresets
     - run: make distro
     - name: Build and test VS Code extension
@@ -53,14 +57,14 @@ jobs:
       if: github.event_name != 'pull_request'
       run: |
         npm run package:release --prefix extension
-        mv extension/*.vsix "extension/8bitworkshop-vscode-${{ steps.version.outputs.version }}-${{ github.run_number }}.vsix"
+        mv extension/*.vsix "extension/c64workshop-vscode-${{ steps.version.outputs.version }}-${{ github.run_number }}.vsix"
     # Upload the VSIX as-is; it is already an archive, so GitHub need not zip it again.
     - name: Upload VS Code extension
       if: github.event_name != 'pull_request'
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
       with:
-        name: 8bitworkshop-vscode-${{ steps.version.outputs.version }}-${{ github.run_number }}
-        path: extension/8bitworkshop-vscode-*.vsix
+        name: c64workshop-vscode-${{ steps.version.outputs.version }}-${{ github.run_number }}
+        path: extension/c64workshop-vscode-*.vsix
         archive: false
         if-no-files-found: error
         retention-days: 30

@@ -1,0 +1,30 @@
+{
+  "name": "Big Scrolling Text",
+  "category": "Tutorials: C",
+  "language": "c",
+  "main": "scrolling_text.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "BIG SCROLLING TE",
+    "id": "64",
+    "prgName": "SCROLLING_TEXT",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "scrolling_text",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}

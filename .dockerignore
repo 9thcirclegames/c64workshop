@@ -1,0 +1,7 @@
+node_modules
+gen
+tmp
+server-root
+.git
+tests_output
+test/output

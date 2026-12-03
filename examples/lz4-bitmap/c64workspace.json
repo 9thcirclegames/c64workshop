@@ -1,0 +1,30 @@
+{
+  "name": "LZ4 Bitmap Compression",
+  "category": "Tutorials: C",
+  "language": "c",
+  "main": "testlz4.c",
+  "assembler": "cc65",
+  "flags": [],
+  "defines": [],
+  "crunch": {
+    "enabled": false,
+    "mode": "sfx",
+    "target": "sys"
+  },
+  "disk": {
+    "enabled": true,
+    "name": "LZ4 BITMAP",
+    "id": "64",
+    "prgName": "TESTLZ4",
+    "tracks": 35,
+    "files": []
+  },
+  "output": {
+    "dir": "build",
+    "basename": "testlz4",
+    "prg": true,
+    "dbg": true,
+    "vs": true,
+    "d64": true
+  }
+}
