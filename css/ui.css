@@ -1025,6 +1025,7 @@ div.asset_editor > * {
 .pix_body {
   display:flex;
   align-items:flex-start;
+  flex-wrap:nowrap; /* [c64lp] thumbnail accordion stays on the right, inside the panel */
   gap:8px;
   max-width:100%;
   min-width:0;
@@ -1075,13 +1076,13 @@ div.asset_editor > * {
   color:#ff6666;
 }
 /* [c64lp] thumbnail navigator: vertical, scrollable, collapsible accordion on
-   the RIGHT of the canvas (where there is spare space), not above the fold */
-.asset_gridwrap {
-  order:2;
+   the RIGHT of the canvas, INSIDE the gray editor panel (spare space) */
+.pix_body .asset_gridwrap {
+  order:3;
   flex:0 0 auto;
   min-width:0;
-  max-width:96px;
-  max-height:75vh;
+  width:64px;
+  max-height:70vh;
   overflow-y:auto;
   overflow-x:hidden;
   border-left:1px solid #444;

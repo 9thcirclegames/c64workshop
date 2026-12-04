@@ -1523,12 +1523,13 @@ export class ImageChooser {
       viewer.height = this.height;
       viewer.gapX = this.gapX;
       viewer.gapBits = this.gapBits;
+      viewer.aspectX = this.aspect; // [c64lp] physical backing, square pixels like the emuscreen
       viewer.recreate();
-      // [c64lp] apply the same aspect as the big editor, so thumbnails,
-      // editor canvas and emuscreen all show the same proportions (24x21
-      // physical pixels for a 12x21 multicolor sprite)
-      viewer.canvas.style.width = (viewer.displayWidth * cscale * this.aspect) + 'px'; // TODO
-      viewer.canvas.style.height = (viewer.height * cscale) + 'px'; // [c64lp] explicit height, else auto keeps the 12:21 backing ratio
+      // [c64lp] CSS size from the physical backing size, so thumbnails, editor
+      // canvas and emuscreen all show the same proportions (24x21 physical
+      // pixels for a 12x21 multicolor sprite)
+      viewer.canvas.style.width = (viewer.canvas.width * cscale) + 'px';
+      viewer.canvas.style.height = (viewer.canvas.height * cscale) + 'px';
       viewer.canvas.title = 'Image $' + hex(i) + '. Click to select.';
       viewer.updateImage(imdata);
       $(viewer.canvas).addClass('asset_cell');
@@ -1761,9 +1762,11 @@ export class CharmapEditor extends PixNode {
         this.editor.setPalette(this.left.palette);
       return true;
     }
-    var adual = newDiv(this.parentdiv.empty(), "asset_dual"); // editor left, thumbnail accordion right
-    var agrid = newDiv(adual, "asset_gridwrap"); // [c64lp] vertical scrollable thumbnail accordion on the right
-    var aeditor = newDiv(adual, "asset_editor").hide(); // contains editor, when selected
+    var adual = newDiv(this.parentdiv.empty(), "asset_dual");
+    var aeditor = newDiv(adual, "asset_editor").hide(); // contains editor + thumbnail accordion, when selected
+    // [c64lp] thumbnail accordion lives INSIDE the gray editor panel (right of
+    // the canvas); makeEditable() detaches and re-attaches it on rebuild
+    var agrid = newDiv(aeditor, "asset_gridwrap");
     // add image chooser grid
     var chooser = this.chooser = new ImageChooser();
     chooser.rgbimgs = this.rgbimgs;
@@ -1942,6 +1945,14 @@ export class Viewer {
     return this.gapX != null && isArtColumn(x, this.width, this.gapX, this.gapBits);
   }
 
+  // [c64lp] horizontal pixel aspect (e.g. 2 for C64 multicolor): the canvas
+  // backing store is physically aspectX times wider and each logical pixel is
+  // drawn as aspectX SQUARE physical pixels, exactly like the VIC renders
+  // double-width multicolor pixels on the emuscreen
+  aspectX = 1;
+  private tmpCanvas: HTMLCanvasElement | null = null;
+  private tmpCtx: CanvasRenderingContext2D | null = null;
+
   recreate() {
     this.canvas = this.newCanvas();
     this.imagedata = this.ctx.createImageData(this.width, this.height);
@@ -1958,6 +1969,7 @@ export class Viewer {
     this.height = pv.height;
     this.gapX = pv.gapX;
     this.gapBits = pv.gapBits;
+    this.aspectX = pv.aspectX; // [c64lp]
     this.imagedata = pv.imagedata;
     this.rgbdata = pv.rgbdata;
     this.canvas = this.newCanvas();
@@ -1972,13 +1984,33 @@ export class Viewer {
 
   newCanvas(): HTMLCanvasElement {
     var c = document.createElement('canvas');
-    c.width = this.displayWidth;
+    c.width = this.displayWidth * this.aspectX; // [c64lp] physical width
     c.height = this.height;
     //if (fmt.xform) c.style.transform = fmt.xform;
     c.classList.add("pixels");
     c.classList.add("pixelated");
     this.ctx = c.getContext('2d');
     return c;
+  }
+
+  // [c64lp] draw a logical-size ImageData onto this viewer's canvas, expanding
+  // each logical pixel to aspectX square physical pixels when aspectX > 1
+  blit(img: ImageData) {
+    if (this.aspectX > 1) {
+      if (!this.tmpCtx) {
+        this.tmpCanvas = document.createElement('canvas');
+        this.tmpCtx = this.tmpCanvas.getContext('2d');
+      }
+      this.tmpCanvas!.width = img.width;
+      this.tmpCanvas!.height = img.height;
+      this.tmpCtx!.imageSmoothingEnabled = false;
+      this.tmpCtx!.putImageData(img, 0, 0);
+      this.ctx.imageSmoothingEnabled = false;
+      this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+      this.ctx.drawImage(this.tmpCanvas!, 0, 0, this.canvas.width, this.canvas.height);
+    } else {
+      this.ctx.putImageData(img, 0, 0);
+    }
   }
 
   updateImage(imdata?: Uint32Array) {
@@ -1995,9 +2027,9 @@ export class Viewer {
           var px = this.rgbdata[i];
           v.displayRgbData[i] = v.isArtColumn(i % this.width) ? ((px & 0x00ffffff) | 0x80000000) >>> 0 : px;
         }
-        v.ctx.putImageData(v.displayImageData, 0, 0);
+        v.blit(v.displayImageData); // [c64lp] blit hook handles aspectX expansion
       } else {
-        v.ctx.putImageData(this.imagedata, 0, 0);
+        v.blit(this.imagedata);
       }
     }
   }
@@ -2205,10 +2237,13 @@ class PixEditor extends Viewer {
         }
       });
 
+    // [c64lp] keep the thumbnail accordion (it lives inside aeditor) across rebuilds
+    const thumbs = aeditor.children('.asset_gridwrap').detach();
     aeditor.empty();
     this.aeditor = aeditor;
-    // [c64lp] Photoshop-like layout: action bar on top, vertical tool strip on
-    // the left of the canvas, palette swatches below the canvas
+    // [c64lp] Photoshop-like layout: action bar on top, then tool strip on the
+    // left of the canvas, canvas+palette+status in the middle, and the
+    // thumbnail accordion on the right inside the gray panel (spare space)
     const topbar = newDiv(aeditor, 'pix_topbar');
     const body = newDiv(aeditor, 'pix_body');
     const toolscol = newDiv(body, 'pix_tools');
@@ -2216,9 +2251,10 @@ class PixEditor extends Viewer {
     this.createToolbarButtons(toolscol[0], topbar[0]);
     this.canvascol.append(this.canvas);
     this.canvascol.append(this.createPaletteButtons());
-    // [c64lp] status bar under the canvas: current sprite, decode mode, sizes, source link
+    // [c64lp] status bar under the canvas: current sprite, decode mode, sizes
     this.statusbar = newDiv(this.canvascol, 'pix_status');
     this.updateStatus();
+    if (thumbs.length) body.append(thumbs);
     this.setPaletteColor(1);
   }
 

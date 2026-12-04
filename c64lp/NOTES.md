@@ -437,3 +437,16 @@ npm test: 1142 passing / 0 failing.
   ▾/▸ toggle button), not a horizontal filmstrip above the fold.
 - Status bar under the canvas keeps: sprite i/N, logical->physical size with
   aspect, decode mode, B/sprite.
+
+## Editor canvas matches emuscreen aspect (physical backing); accordion inside the panel
+
+- Viewer got aspectX: the canvas BACKING store is physically aspectX times
+  wider (24x21 for a 12x21 multicolor sprite) and blit() expands each logical
+  pixel to aspectX SQUARE physical pixels via a temp canvas + drawImage
+  (no smoothing). Editor canvas and thumbnails now render square pixels like
+  the VIC on the emuscreen, instead of CSS-stretching a 12-wide backing (which
+  gave 2:1 fat pixels). Mouse coords still map via logical displayWidth.
+- Thumbnail accordion moved INSIDE the gray editor panel: .asset_gridwrap is a
+  child of .asset_editor, detached/re-attached by makeEditable() into pix_body
+  as the right column (order:3, width 64px, max-height 70vh, scrollable,
+  ▾/▸ collapse toggle). pix_body is nowrap so it never wraps below the fold.
