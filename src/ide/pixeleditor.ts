@@ -2342,41 +2342,41 @@ class PixEditor extends Viewer {
     }
     this.toolBtns['pencil'].addClass('active');
 
-    // --- [c64lp] horizontal action bar: labeled groups with icon+text buttons ---
+    // --- [c64lp] horizontal action bar: icon-only buttons, names in tooltips ---
     var bar = new Toolbar(actionsParent, actionsParent);
     // one clipboard group instead of duplicated copy/paste commands:
     // Copy/Paste act on the selection if there is one, else on the whole image
-    bar.addLabeled(null, 'Copy', 'glyphicon-copy', 'Copy the selection, or the whole image if nothing is selected', () => this.copySmart());
-    bar.addLabeled(null, 'Cut', 'glyphicon-scissors', 'Cut the selection (fills it with the background color)', () => this.cutSmart());
-    bar.addLabeled(null, 'Paste', 'glyphicon-paste', 'Paste the copied selection, or the copied image', () => this.pasteSmart());
+    bar.add(null, 'Copy — selection, or whole image if nothing is selected', 'glyphicon-copy', () => this.copySmart());
+    bar.add(null, 'Cut — selection (fills it with the background color)', 'glyphicon-scissors', () => this.cutSmart());
+    bar.add(null, 'Paste — copied selection, or copied image', 'glyphicon-paste', () => this.pasteSmart());
     bar.newGroup();
     const ctx: EditorContext | null = (this.left as any)?.context ?? null;
-    if (ctx && ctx.undo) bar.addLabeled('mod+z', 'Undo', 'glyphicon-arrow-left', 'Undo last edit', () => ctx.undo!());
-    if (ctx && ctx.redo) bar.addLabeled('mod+shift+z', 'Redo', 'glyphicon-arrow-right', 'Redo edit', () => ctx.redo!());
+    if (ctx && ctx.undo) bar.add('mod+z', 'Undo last edit', 'glyphicon-undo', () => ctx.undo!());
+    if (ctx && ctx.redo) bar.add('mod+shift+z', 'Redo edit', 'glyphicon-redo', () => ctx.redo!());
     bar.newGroup();
-    bar.addLabeled('ctrl+shift+h', 'Mirror H', 'glyphicon-resize-horizontal', 'Mirror horizontally (flip X, left-right)', this.flipX.bind(this));
-    bar.addLabeled('ctrl+shift+v', 'Mirror V', 'glyphicon-resize-vertical', 'Mirror vertically (flip Y, top-bottom)', this.flipY.bind(this));
-    bar.addLabeled('ctrl+shift+9', 'Rotate', 'glyphicon-repeat', 'Rotate 90°', this.rotate90.bind(this));
-    bar.addLabeled('ctrl+shift+left', '◀', 'glyphicon-arrow-left', 'Shift image left (off-canvas pixels are kept and restored)', this.translate.bind(this, 1, 0));
-    bar.addLabeled('ctrl+shift+right', '▶', 'glyphicon-arrow-right', 'Shift image right (off-canvas pixels are kept and restored)', this.translate.bind(this, -1, 0));
-    bar.addLabeled('ctrl+shift+up', '▲', 'glyphicon-arrow-up', 'Shift image up (off-canvas pixels are kept and restored)', this.translate.bind(this, 0, 1));
-    bar.addLabeled('ctrl+shift+down', '▼', 'glyphicon-arrow-down', 'Shift image down (off-canvas pixels are kept and restored)', this.translate.bind(this, 0, -1));
+    bar.add('ctrl+shift+h', 'Mirror H (flip X, left-right)', 'glyphicon-resize-horizontal', this.flipX.bind(this));
+    bar.add('ctrl+shift+v', 'Mirror V (flip Y, top-bottom)', 'glyphicon-resize-vertical', this.flipY.bind(this));
+    bar.add('ctrl+shift+9', 'Rotate 90°', 'glyphicon-repeat', this.rotate90.bind(this));
+    bar.add('ctrl+shift+left', 'Shift image left (off-canvas pixels are kept and restored)', 'glyphicon-arrow-left', this.translate.bind(this, 1, 0));
+    bar.add('ctrl+shift+right', 'Shift image right (off-canvas pixels are kept and restored)', 'glyphicon-arrow-right', this.translate.bind(this, -1, 0));
+    bar.add('ctrl+shift+up', 'Shift image up (off-canvas pixels are kept and restored)', 'glyphicon-arrow-up', this.translate.bind(this, 0, 1));
+    bar.add('ctrl+shift+down', 'Shift image down (off-canvas pixels are kept and restored)', 'glyphicon-arrow-down', this.translate.bind(this, 0, -1));
     bar.newGroup();
     // [c64lp] image file import/export as toolbar buttons (PNG), clearly scoped
     // vs. the .spd import/export that lives in the SpritePad file view
-    bar.addLabeled(null, 'Import PNG…', 'glyphicon-import', 'Import an image file: scaled to fit, colors snapped to the palette', () => this.importImageFile());
-    bar.addLabeled(null, 'Export PNG', 'glyphicon-export', 'Download the current image as a PNG at native resolution', () => this.exportPng());
+    bar.add(null, 'Import PNG… — scaled to fit, colors snapped to the palette', 'glyphicon-import', () => this.importImageFile());
+    bar.add(null, 'Export PNG — native resolution', 'glyphicon-export', () => this.exportPng());
     // [c64lp] C64 sprite extras: decode mode, bytes-to-code, load address/pointer
     const cm = (this.left instanceof CharmapEditor) ? this.left : null;
     const mode = cm ? cm.spriteMode() : null;
     if (cm && mode) {
       bar.newGroup();
-      const bH = bar.addLabeled(null, 'Hi-res', 'glyphicon-record', 'Decode this sprite as hi-res (24×21, 1bpp)', () => cm.setSpriteMode('hires'));
-      const bM = bar.addLabeled(null, 'Multicolor', 'glyphicon-stop', 'Decode this sprite as multicolor (12×21 double-width pixels, 2bpp)', () => cm.setSpriteMode('multicolor'));
+      const bH = bar.add(null, 'Hi-res sprite mode (24×21, 1bpp)', 'glyphicon-unchecked', () => cm.setSpriteMode('hires'));
+      const bM = bar.add(null, 'Multicolor sprite mode (12×21 double-width pixels, 2bpp)', 'glyphicon-stop', () => cm.setSpriteMode('multicolor'));
       if (bH) bH.toggleClass('active', mode === 'hires');
       if (bM) bM.toggleClass('active', mode === 'multicolor');
-      bar.addLabeled(null, 'Copy bytes', 'glyphicon-copy', 'Copy the 64 sprite bytes as a .byte assembler block', () => this.copyTextToClipboard(this.spriteBytesAsm()));
-      bar.addLabeled(null, 'Insert at cursor', 'glyphicon-paste', 'Insert the .byte block into the source file at the cursor', () => this.insertSpriteBytesIntoSource());
+      bar.add(null, 'Copy bytes — the 64 sprite bytes as a .byte assembler block', 'glyphicon-file-code', () => this.copyTextToClipboard(this.spriteBytesAsm()));
+      bar.add(null, 'Insert at cursor — .byte block into the source file', 'glyphicon-log-in', () => this.insertSpriteBytesIntoSource());
       const addr = $(document.createElement('input')).addClass('pix_addr').attr({ size: 6, placeholder: '$2000', title: 'Load address of the sprite data (hex)' }).appendTo(bar.grp).show();
       const ptrlab = $(document.createElement('span')).addClass('btn_label pix_ptr').appendTo(bar.grp).show();
       const updatePtr = () => {
@@ -2388,7 +2388,7 @@ class PixEditor extends Viewer {
         ptrlab.toggleClass('pix_warn', !okAlign || !okBank);
       };
       addr.on('input change', updatePtr);
-      bar.addLabeled(null, 'Copy ptr', 'glyphicon-copy', 'Copy the sprite pointer value (load address / 64) as a byte', () => {
+      bar.add(null, 'Copy ptr — sprite pointer value (load address / 64)', 'glyphicon-tag', () => {
         const a = parseInt(String(addr.val()).replace(/^\$/, ''), 16);
         if (!isNaN(a) && a >= 0 && a <= 0xffff) this.copyTextToClipboard('$' + hex(a >> 6, 2));
       });

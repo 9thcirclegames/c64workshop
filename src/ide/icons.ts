@@ -5,7 +5,7 @@ import {
   FileCode2, FilePlus2, FileText, Filter, FlipHorizontal2, FlipVertical2, Folder, FolderOpen,
   FolderPlus, GitBranch, HardDrive, Hash, Import, Layers, ListTree, LocateFixed, Menu, Monitor, OctagonPause, Package,
   PaintBucket, Palette, Pause, Pencil, Pipette, Play, Rewind, RotateCcw, RotateCw, Scan, Scissors, Search, Settings2, ShieldCheck, SkipBack, SkipForward,
-  Slash, Square, Terminal, Trash2, TriangleAlert, Upload, Volume2, VolumeX, createElement,
+  Slash, Square, Tag, LogIn, Terminal, Trash2, TriangleAlert, Undo2, Redo2, Upload, Volume2, VolumeX, createElement,
 } from 'lucide';
 
 // Keep the existing glyph class names as compatibility hooks for state changes.
@@ -30,6 +30,11 @@ const glyphs = {
   'glyphicon-scissors': Scissors,
   'glyphicon-import': Import,
   'glyphicon-export': Upload,
+  'glyphicon-undo': Undo2,
+  'glyphicon-redo': Redo2,
+  'glyphicon-file-code': FileCode2,
+  'glyphicon-log-in': LogIn,
+  'glyphicon-tag': Tag,
   'glyphicon-pause': Pause,
   'glyphicon-play': Play,
   'glyphicon-play-circle': CirclePlay,

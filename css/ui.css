@@ -1049,10 +1049,6 @@ div.asset_editor > * {
   min-width:0;
   max-width:100%;
 }
-.btn_text {
-  margin-left:4px;
-  font-size:0.85em;
-}
 .glyphicon-stop .ui-icon {
   fill:currentColor; /* filled-rectangle tool icon */
 }

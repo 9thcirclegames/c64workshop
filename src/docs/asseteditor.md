@@ -43,12 +43,11 @@ palette index).
 
 The editor uses a Photoshop-like layout: a **vertical tool strip** on the left
 of the canvas (pencil, line, rectangle outline/filled, ellipse, diamond,
-flood fill, eyedropper, select — icon-only, one active at a time, with
-tooltips) and a **horizontal action bar** above the canvas with groups of
-icon+text buttons. The group names (Clipboard, History, Transform, PNG file,
-C64 sprite) appear as tooltips on mouse-over, not as static labels, so the
-bar stays compact. The action bar wraps onto extra rows when the window is
-narrow, and the rows always stay above the canvas, never over it.
+flood fill, eyedropper, select — icon-only, one active at a time) and a
+**horizontal action bar** above the canvas with icon-only buttons; every
+button's meaning appears as a tooltip on mouse-over, so the bar stays
+compact. The action bar wraps onto extra rows when the window is narrow, and
+the rows always stay above the canvas, never over it.
 
 The action bar groups:
 

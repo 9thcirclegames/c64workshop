@@ -400,3 +400,12 @@ npm test: 1142 passing / 0 failing.
   Group names live in the buttons' title tooltips; the action bar now packs
   into 1-2 rows. The sprite-pointer result next to the load-address input
   keeps a small inline readout (.pix_ptr).
+
+## Action bar: icon-only buttons
+
+- Removed also the per-button text captions (addLabeled deleted): the pixel
+  editor action bar is now icon-only like the tool strip; command names and
+  details live in the title tooltips. Distinct icons per action to avoid
+  ambiguity: Undo2/Redo2 (glyphicon-undo/redo), FileCode2 for "copy bytes",
+  LogIn for "insert at cursor", Tag for "copy ptr", outline vs filled Square
+  for Hi-res vs Multicolor mode. The load-address input + ptr readout stay.
