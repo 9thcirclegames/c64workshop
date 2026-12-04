@@ -379,3 +379,16 @@ npm test: 1142 passing / 0 failing.
   crossing warnings + Copy ptr.
 - Import/Export PNG buttons explicitly labeled "PNG file" group, scoped vs.
   the .spd import/export in the SpritePad file view (file explorer).
+
+## Toolbar compaction + mirror icon fix (follow-up)
+
+- Mirror H/V icons were swapped: lucide names flippers by axis, so
+  FlipVertical2 draws the left/right arrows (horizontal mirror) and
+  FlipHorizontal2 the up/down ones. Mappings swapped in icons.ts.
+- Action bar compacted: Mirror + Rotate/Move merged into one "Transform"
+  group, "Load addr" moved inside the "C64 sprite" group -> 5 groups total
+  (Clipboard, History, Transform, PNG file, C64 sprite), smaller paddings.
+- Inventory is now a horizontal filmstrip ABOVE the editor
+  (.asset_dual_col: column layout, .asset_grid flex-wrap, <br> hidden,
+  max-height 18vh, scrollable), so the editor gets the full window width and
+  the action bar packs into ~2 rows instead of one row per group.

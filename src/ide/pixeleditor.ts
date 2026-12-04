@@ -1755,7 +1755,7 @@ export class CharmapEditor extends PixNode {
         this.editor.setPalette(this.left.palette);
       return true;
     }
-    var adual = newDiv(this.parentdiv.empty(), "asset_dual"); // contains grid and editor
+    var adual = newDiv(this.parentdiv.empty(), "asset_dual asset_dual_col"); // [c64lp] inventory filmstrip on top, editor full width below
     var agrid = newDiv(adual, "asset_gridwrap"); // [c64lp] compact scrollable inventory
     var aeditor = newDiv(adual, "asset_editor").hide(); // contains editor, when selected
     // add image chooser grid
@@ -2356,16 +2356,14 @@ class PixEditor extends Viewer {
     if (ctx && ctx.undo) bar.addLabeled('mod+z', 'Undo', 'glyphicon-arrow-left', 'Undo last edit', () => ctx.undo!());
     if (ctx && ctx.redo) bar.addLabeled('mod+shift+z', 'Redo', 'glyphicon-arrow-right', 'Redo edit', () => ctx.redo!());
     bar.newGroup();
-    bar.label('Mirror');
-    bar.addLabeled('ctrl+shift+h', 'H', 'glyphicon-resize-horizontal', 'Mirror horizontally (flip X)', this.flipX.bind(this));
-    bar.addLabeled('ctrl+shift+v', 'V', 'glyphicon-resize-vertical', 'Mirror vertically (flip Y)', this.flipY.bind(this));
-    bar.newGroup();
-    bar.label('Rotate / Move');
+    bar.label('Transform');
+    bar.addLabeled('ctrl+shift+h', 'Mirror H', 'glyphicon-resize-horizontal', 'Mirror horizontally (flip X, left-right)', this.flipX.bind(this));
+    bar.addLabeled('ctrl+shift+v', 'Mirror V', 'glyphicon-resize-vertical', 'Mirror vertically (flip Y, top-bottom)', this.flipY.bind(this));
     bar.addLabeled('ctrl+shift+9', 'Rotate', 'glyphicon-repeat', 'Rotate 90°', this.rotate90.bind(this));
-    bar.addLabeled('ctrl+shift+left', 'Left', 'glyphicon-arrow-left', 'Shift image left (off-canvas pixels are kept and restored)', this.translate.bind(this, 1, 0));
-    bar.addLabeled('ctrl+shift+right', 'Right', 'glyphicon-arrow-right', 'Shift image right (off-canvas pixels are kept and restored)', this.translate.bind(this, -1, 0));
-    bar.addLabeled('ctrl+shift+up', 'Up', 'glyphicon-arrow-up', 'Shift image up (off-canvas pixels are kept and restored)', this.translate.bind(this, 0, 1));
-    bar.addLabeled('ctrl+shift+down', 'Down', 'glyphicon-arrow-down', 'Shift image down (off-canvas pixels are kept and restored)', this.translate.bind(this, 0, -1));
+    bar.addLabeled('ctrl+shift+left', '◀', 'glyphicon-arrow-left', 'Shift image left (off-canvas pixels are kept and restored)', this.translate.bind(this, 1, 0));
+    bar.addLabeled('ctrl+shift+right', '▶', 'glyphicon-arrow-right', 'Shift image right (off-canvas pixels are kept and restored)', this.translate.bind(this, -1, 0));
+    bar.addLabeled('ctrl+shift+up', '▲', 'glyphicon-arrow-up', 'Shift image up (off-canvas pixels are kept and restored)', this.translate.bind(this, 0, 1));
+    bar.addLabeled('ctrl+shift+down', '▼', 'glyphicon-arrow-down', 'Shift image down (off-canvas pixels are kept and restored)', this.translate.bind(this, 0, -1));
     bar.newGroup();
     // [c64lp] image file import/export as toolbar buttons (PNG), clearly scoped
     // vs. the .spd import/export that lives in the SpritePad file view
@@ -2384,8 +2382,7 @@ class PixEditor extends Viewer {
       if (bM) bM.toggleClass('active', mode === 'multicolor');
       bar.addLabeled(null, 'Copy bytes', 'glyphicon-copy', 'Copy the 64 sprite bytes as a .byte assembler block', () => this.copyTextToClipboard(this.spriteBytesAsm()));
       bar.addLabeled(null, 'Insert at cursor', 'glyphicon-paste', 'Insert the .byte block into the source file at the cursor', () => this.insertSpriteBytesIntoSource());
-      bar.newGroup();
-      bar.label('Load addr');
+      bar.label('addr');
       const addr = $(document.createElement('input')).addClass('pix_addr').attr({ size: 6, placeholder: '$2000', title: 'Load address of the sprite data (hex)' }).appendTo(bar.grp).show();
       const ptrlab = $(document.createElement('span')).addClass('btn_label pix_ptr').appendTo(bar.grp).show();
       const updatePtr = () => {

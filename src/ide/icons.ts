@@ -47,8 +47,10 @@ const glyphs = {
   'glyphicon-fire': Activity,
   'glyphicon-volume-up': Volume2,
   'glyphicon-volume-off': VolumeX,
-  'glyphicon-resize-horizontal': FlipHorizontal2,
-  'glyphicon-resize-vertical': FlipVertical2,
+  // lucide names flippers by axis: FlipVertical2 draws the left/right arrows
+  // (a horizontal mirror), FlipHorizontal2 the up/down ones
+  'glyphicon-resize-horizontal': FlipVertical2,
+  'glyphicon-resize-vertical': FlipHorizontal2,
   'glyphicon-arrow-left': ArrowLeft,
   'glyphicon-arrow-right': ArrowRight,
   'glyphicon-arrow-up': ArrowUp,
