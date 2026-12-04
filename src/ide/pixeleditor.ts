@@ -442,11 +442,7 @@ export type AssetFragment = {
   end?: number
   embedFile?: string
   error?: string
-  // [c64lp] IDE-side extras (not part of the parsed header): source-jump
-  // callback and info shown in the pixel editor's status bar
   fileid?: string
-  assetMeta?: { fileid: string, startline: number | string, endline: number | string }
-  jumpToSource?: () => void
 };
 
 function getLineNumber(data: string, offset: number): number {
@@ -1529,8 +1525,10 @@ export class ImageChooser {
       viewer.gapBits = this.gapBits;
       viewer.recreate();
       // [c64lp] apply the same aspect as the big editor, so thumbnails,
-      // editor canvas and emuscreen all show the same proportions
+      // editor canvas and emuscreen all show the same proportions (24x21
+      // physical pixels for a 12x21 multicolor sprite)
       viewer.canvas.style.width = (viewer.displayWidth * cscale * this.aspect) + 'px'; // TODO
+      viewer.canvas.style.height = (viewer.height * cscale) + 'px'; // [c64lp] explicit height, else auto keeps the 12:21 backing ratio
       viewer.canvas.title = 'Image $' + hex(i) + '. Click to select.';
       viewer.updateImage(imdata);
       $(viewer.canvas).addClass('asset_cell');
@@ -1734,9 +1732,6 @@ export class CharmapEditor extends PixNode {
   fmt;
   chooser;
   editor: PixEditor;
-  // [c64lp] info for the status bar under the canvas + source-jump callback
-  assetMeta: { fileid: string, startline: number | string, endline: number | string } | null = null;
-  onJumpToSource: (() => void) | null = null;
 
   constructor(context: EditorContext, parentdiv: JQuery, fmt: PixelEditorImageFormat) {
     super();
@@ -1766,8 +1761,8 @@ export class CharmapEditor extends PixNode {
         this.editor.setPalette(this.left.palette);
       return true;
     }
-    var adual = newDiv(this.parentdiv.empty(), "asset_dual asset_dual_col"); // [c64lp] inventory filmstrip on top, editor full width below
-    var agrid = newDiv(adual, "asset_gridwrap"); // [c64lp] compact scrollable inventory
+    var adual = newDiv(this.parentdiv.empty(), "asset_dual"); // editor left, thumbnail accordion right
+    var agrid = newDiv(adual, "asset_gridwrap"); // [c64lp] vertical scrollable thumbnail accordion on the right
     var aeditor = newDiv(adual, "asset_editor").hide(); // contains editor, when selected
     // add image chooser grid
     var chooser = this.chooser = new ImageChooser();
@@ -1789,13 +1784,21 @@ export class CharmapEditor extends PixNode {
       const xscale = yscale * aspect;
       const im = this.createEditor(aeditor, viewer, xscale, yscale);
       im.exportName = 'image_' + hex(index, 2); // [c64lp] PNG export file name
-      // [c64lp] status bar under the canvas: which sprite, decode mode, sizes, source link
-      im.statusInfo = { index: index, count: this.rgbimgs.length, meta: this.assetMeta };
-      im.jumpToSource = this.onJumpToSource;
+      // [c64lp] status bar under the canvas: which sprite, decode mode, sizes
+      im.statusInfo = { index: index, count: this.rgbimgs.length };
       im.updateStatus();
       this.context.setCurrentEditor(aeditor, $(viewer.canvas), this);
       this.rgbimgs[index] = viewer.rgbdata;
     });
+    // [c64lp] collapse toggle for the thumbnail accordion
+    const tog = $(document.createElement('button')).addClass('btn asset_grid_toggle')
+      .attr('title', 'Show/hide the sprite thumbnails').text('▾');
+    tog.click(() => {
+      const grid = agrid.find('.asset_grid');
+      const hidden = grid.toggle().is(':hidden');
+      tog.text(hidden ? '▸' : '▾');
+    });
+    agrid.prepend(tog);
     this.updateArtInfo();
     if (this.fmt.art) {
       for (var i = 0; i < this.chooser.viewers.length; i++) {
@@ -2059,8 +2062,7 @@ class PixEditor extends Viewer {
   aeditor: JQuery;
   canvascol: JQuery; // [c64lp] column holding canvas + palette (right of the tool strip)
   statusbar: JQuery; // [c64lp] status line under the canvas
-  statusInfo: { index: number, count: number, meta: any } | null = null; // [c64lp]
-  jumpToSource: (() => void) | null = null; // [c64lp]
+  statusInfo: { index: number, count: number } | null = null; // [c64lp]
   exportName: string; // [c64lp] base name for the PNG export button
   offscreen: Map<string, number> = new Map();
 
@@ -2244,13 +2246,8 @@ class PixEditor extends Viewer {
       const wpimg = fmt.wpimg || Math.ceil(fmt.w * (fmt.bpp || 1) / 8) * fmt.h;
       add(`${wpimg} B/sprite`);
     }
-    if (si && si.meta) {
-      const link = $(document.createElement('a')).addClass('pix_srclink')
-        .text(`↗ source lines ${si.meta.startline}-${si.meta.endline}`)
-        .attr('title', 'Jump to the asset in the source file');
-      if (this.jumpToSource) link.click(() => this.jumpToSource!());
-      bar.append(link);
-    }
+    // note: the ↗ jump-to-source link lives in the file header row above,
+    // not duplicated here
   }
 
   // [c64lp] select a paint tool and refresh the toolbar button states

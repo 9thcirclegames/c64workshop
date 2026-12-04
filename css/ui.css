@@ -1060,15 +1060,9 @@ div.asset_editor > * {
   padding:3px 8px;
   white-space:nowrap;
 }
-.pix_status span + span::before,
-.pix_status span + a::before {
+.pix_status span + span::before {
   content:' · ';
   color:#888;
-}
-.pix_srclink {
-  color:#8ab4f8;
-  cursor:pointer;
-  text-decoration:underline;
 }
 .glyphicon-stop .ui-icon {
   fill:currentColor; /* filled-rectangle tool icon */
@@ -1080,29 +1074,37 @@ div.asset_editor > * {
 .pix_ptr.pix_warn {
   color:#ff6666;
 }
-/* [c64lp] compact, scrollable sprite/tile inventory so it doesn't eat the
-   drawing area: horizontal filmstrip above the editor, full width */
-.asset_dual_col {
-  flex-direction:column;
-  align-items:stretch;
+/* [c64lp] thumbnail navigator: vertical, scrollable, collapsible accordion on
+   the RIGHT of the canvas (where there is spare space), not above the fold */
+.asset_gridwrap {
+  order:2;
+  flex:0 0 auto;
+  min-width:0;
+  max-width:96px;
+  max-height:75vh;
+  overflow-y:auto;
+  overflow-x:hidden;
+  border-left:1px solid #444;
+  padding-left:4px;
+  margin-left:4px;
 }
-.asset_dual_col .asset_gridwrap {
-  max-width:100%;
-  max-height:18vh;
-  margin-bottom:4px;
-}
-.asset_dual_col div.asset_grid {
+.asset_gridwrap div.asset_grid {
   display:flex;
-  flex-wrap:wrap;
+  flex-direction:column;
   gap:4px;
   align-items:center;
-  margin:4px;
+  margin:2px;
 }
-.asset_dual_col div.asset_grid br {
+.asset_gridwrap div.asset_grid br {
   display:none;
 }
-.asset_dual_col div.asset_grid span {
+.asset_gridwrap div.asset_grid span {
   display:contents;
+}
+.asset_grid_toggle {
+  padding:0 6px;
+  font-size:10px;
+  margin:2px;
 }
 /* [c64lp] compact action bar: groups share rows instead of one row each;
    group names are not shown as text, only as button tooltips */

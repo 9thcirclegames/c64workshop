@@ -74,16 +74,18 @@ The action bar groups:
   shows the sprite pointer value (`addr/64`) with warnings if the address is
   not 64-byte aligned or crosses a 16K VIC bank boundary, plus **Copy ptr**.
 
-The thumbnail inventory is a compact horizontal filmstrip above the editor,
-and every asset block keeps just a "↗ lines" link that jumps to the asset in
-the source. Below the canvas a **status bar** shows the human-readable asset
-info for the currently selected image — `sprite 2/4 · 12×21 logical →
-24×21 px (aspect 2:1) · multicolor, 2bpp double-width px · 64 B/sprite ·
-↗ source lines 20-57` — and updates when you pick another sprite or switch
-decode mode. Thumbnails, editor canvas and emuscreen all use the same
-`aspect` from the asset header, so proportions stay consistent (for C64
-multicolor sprites `aspect:2` makes each logical pixel double-width, like the
-VIC does).
+The thumbnail navigator is a **vertical, scrollable, collapsible accordion**
+on the right of the canvas (toggle with the ▾ button), so it never eats the
+drawing area. Every asset file's header row carries the "↗ lines" link that
+jumps to the asset in the source. Below the canvas a **status bar** shows the
+human-readable asset info for the currently selected image —
+`sprite 2/4 · 12×21 logical → 24×21 px (aspect 2:1) · multicolor, 2bpp
+double-width px · 64 B/sprite` — and updates when you pick another sprite or
+switch decode mode. Thumbnails, editor canvas and emuscreen all use the same
+`aspect` from the asset header (thumbnails set both width and height), so
+proportions stay consistent: for C64 multicolor sprites `aspect:2` makes each
+logical pixel double-width, exactly like the VIC does on screen (24×21
+physical pixels).
 
 ### Editing palettes
 

@@ -270,7 +270,7 @@ export class AssetEditorView implements ProjectView, pixed.EditorContext {
     return updateAllCells;
   }
 
-  addPixelEditor(parentdiv: JQuery, firstnode: pixed.PixNode, fmt: pixed.PixelEditorImageFormat, frag?: pixed.AssetFragment) {
+  addPixelEditor(parentdiv: JQuery, firstnode: pixed.PixNode, fmt: pixed.PixelEditorImageFormat) {
     // data -> pixels
     fmt.xform = 'scale(2)';
     var mapper = new pixed.Mapper(fmt);
@@ -280,13 +280,7 @@ export class AssetEditorView implements ProjectView, pixed.EditorContext {
     var palizer = new pixed.Palettizer(this, fmt);
     mapper.addRight(palizer);
     // add view objects
-    // [c64lp] pass source-range info + jump callback for the editor status bar
-    const ce = new pixed.CharmapEditor(this, newDiv(parentdiv), fmt);
-    if (frag) {
-      ce.assetMeta = frag.assetMeta || null;
-      ce.onJumpToSource = frag.jumpToSource || null;
-    }
-    palizer.addRight(ce);
+    palizer.addRight(new pixed.CharmapEditor(this, newDiv(parentdiv), fmt));
   }
 
   // tile indices -> indexed image (converter) -> RGBA -> map viewer
@@ -358,27 +352,25 @@ export class AssetEditorView implements ProjectView, pixed.EditorContext {
     } else if (typeof data === 'string') {
       let textfrags = this.scanFileTextForAssets(fileid, data);
       for (let frag of textfrags) {
+        const body = this.ensureFileDiv(fileid);
         const block = $('<div class="asset_block"/>')
           .attr({ 'data-fileid': fileid, 'data-startline': frag.startline })
-          .appendTo(this.ensureFileDiv(fileid));
-        var snip = $('<div class="asset_snip"/>').appendTo(block);
-        var linenos = $('<span class="asset_linenos"/>').appendTo(snip);
-        $('<span class="asset_lineno"/>').text('↗ ').appendTo(linenos);
+          .appendTo(body);
+        // [c64lp] jump-to-source link lives in the file header row (next to the
+        // file name), not in a separate snippet row nor in the editor status bar
+        const fileHeader = body.siblings('.asset_file_header');
+        var linenos = $('<span class="asset_linenos"/>').appendTo(fileHeader);
+        $('<span class="asset_lineno"/>').text(' ↗').appendTo(linenos);
         $('<span class="asset_lineno"/>').text(frag.startline).appendTo(linenos);
         linenos.append('-');
         $('<span class="asset_lineno"/>').text(frag.endline).appendTo(linenos);
         linenos.attr('title', 'Jump to source');
-        // [c64lp] the raw header JSON used to sit here; it now lives, human-readable,
-        // in the status bar under the sprite editor canvas
-        const jumpToSource = () => {
+        linenos.click(() => {
           var editor = projectWindows.createOrShow(frag.fileid, true);
           if (editor && (editor as any).highlightLines) {
             (editor as any).highlightLines(frag.startline - 1, (typeof frag.endline === 'number' && frag.endline > 0 ? frag.endline : frag.startline) - 1);
           }
-        };
-        linenos.click(jumpToSource);
-        frag.jumpToSource = jumpToSource;
-        frag.assetMeta = { fileid: frag.fileid, startline: frag.startline, endline: frag.endline };
+        });
         if (frag.error) {
           $('<div class="asset_error_msg"/>').text(frag.error).appendTo(block);
           continue;
@@ -442,7 +434,7 @@ export class AssetEditorView implements ProjectView, pixed.EditorContext {
           }
           // is this a bitmap?
           else if (frag.fmt.w > 0 && frag.fmt.h > 0) {
-            this.addPixelEditor(block, node, frag.fmt, frag);
+            this.addPixelEditor(block, node, frag.fmt);
             this.registerAsset("charmap", first, 1);
             nassets++;
           }

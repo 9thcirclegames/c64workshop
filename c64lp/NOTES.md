@@ -422,3 +422,18 @@ npm test: 1142 passing / 0 failing.
   24x21 physical for w:12 aspect:2 (checked by replicating the computation);
   thumbnails (ImageChooser) now apply the same aspect, so filmstrip, editor
   canvas and emuscreen agree.
+
+## Sprite editor follow-ups: aspect coherence, single jump link, right-side thumbnail accordion
+
+- Thumbnails were stretched by aspect in width only (height stayed auto ->
+  12:21 backing ratio); now height is set explicitly (h*cscale), so thumbs
+  are 24:21 physical like the editor canvas (384x336 for w:12 aspect:2) and
+  the emuscreen (VIC doubles multicolor pixels -> 24x21 screen px).
+- Jump-to-source "↗ lines" link now lives only in the asset FILE header row
+  (next to the file name); removed from the editor status bar and from a
+  separate snippet row. Raw header JSON no longer shown above the editor.
+- Thumbnail navigator is a vertical scrollable collapsible accordion on the
+  RIGHT of the canvas (.asset_gridwrap order:2, max-height 75vh, column flex,
+  ▾/▸ toggle button), not a horizontal filmstrip above the fold.
+- Status bar under the canvas keeps: sprite i/N, logical->physical size with
+  aspect, decode mode, B/sprite.
