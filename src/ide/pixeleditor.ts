@@ -1733,7 +1733,8 @@ export class CharmapEditor extends PixNode {
   fmt;
   chooser;
   editor: PixEditor;
-  thumbsEl: JQuery; // [c64lp] thumbnail accordion element, moved into the editor panel on open
+  thumbsEl: JQuery; // [c64lp] thumbnail accordion element (inside pix_body from the start)
+  pixTopbar: JQuery; pixTools: JQuery; pixCanvascol: JQuery; // [c64lp] stable panel layout
 
   constructor(context: EditorContext, parentdiv: JQuery, fmt: PixelEditorImageFormat) {
     super();
@@ -1764,11 +1765,18 @@ export class CharmapEditor extends PixNode {
       return true;
     }
     var adual = newDiv(this.parentdiv.empty(), "asset_dual");
-    var aeditor = newDiv(adual, "asset_editor").hide(); // contains editor, when selected
-    // [c64lp] thumbnail accordion: visible in adual before the editor opens;
-    // makeEditable() moves it INSIDE the gray editor panel (right of the canvas)
-    var agrid = newDiv(adual, "asset_gridwrap");
+    // [c64lp] the gray editor panel is always visible; its layout is built once
+    // here (topbar / tools | canvas | vertical thumbnail accordion) and
+    // makeEditable() only fills in the canvas+palette+status and the buttons
+    var aeditor = newDiv(adual, "asset_editor");
+    var pixtop = newDiv(aeditor, 'pix_topbar');
+    var pixbody = newDiv(aeditor, 'pix_body');
+    var pixtools = newDiv(pixbody, 'pix_tools');
+    var pixcanvascol = newDiv(pixbody, 'pix_canvascol');
+    pixcanvascol.append($('<div class="pix_placeholder"/>').text('click a thumbnail to edit it'));
+    var agrid = newDiv(pixbody, "asset_gridwrap"); // vertical accordion on the right, from the start
     this.thumbsEl = agrid;
+    this.pixTopbar = pixtop; this.pixTools = pixtools; this.pixCanvascol = pixcanvascol;
     // add image chooser grid
     var chooser = this.chooser = new ImageChooser();
     chooser.rgbimgs = this.rgbimgs;
@@ -1846,8 +1854,11 @@ export class CharmapEditor extends PixNode {
     im.updateImage();
     var w = im.displayWidth * xscale;
     var h = viewer.height * yscale;
+    // [c64lp] responsive like the emuscreen: preferred size w×h, but the canvas
+    // shrinks (zoom-out, pixels get smaller) when the panel gets narrow
     im.canvas.style.width = w + 'px'; // TODO
-    im.canvas.style.height = h + 'px'; // TODO
+    im.canvas.style.maxWidth = '100%';
+    im.canvas.style.height = 'auto';
     im.makeEditable(this, aeditor, this.left.palette);
     this.editor = im;
     return im;
@@ -2095,6 +2106,7 @@ class PixEditor extends Viewer {
   palbtnspan: JQuery;
   aeditor: JQuery;
   canvascol: JQuery; // [c64lp] column holding canvas + palette (right of the tool strip)
+  palrow: JQuery; // [c64lp] palette row under the canvas (swatches + C64 technical buttons)
   statusbar: JQuery; // [c64lp] status line under the canvas
   statusInfo: { index: number, count: number } | null = null; // [c64lp]
   exportName: string; // [c64lp] base name for the PNG export button
@@ -2239,28 +2251,23 @@ class PixEditor extends Viewer {
         }
       });
 
-    // [c64lp] move the thumbnail accordion into the gray editor panel (right of
-    // the canvas); detach() works wherever it currently lives (adual before the
-    // first open, pix_body on later rebuilds)
-    const thumbs = (this.left && (this.left as CharmapEditor).thumbsEl)
-      ? (this.left as CharmapEditor).thumbsEl.detach()
-      : aeditor.find('.asset_gridwrap').detach();
-    aeditor.empty();
+    // [c64lp] the panel layout (topbar / tools | canvascol | accordion) is built
+    // once by CharmapEditor.updateRight; here we only fill in the content
     this.aeditor = aeditor;
-    // [c64lp] Photoshop-like layout: action bar on top, then tool strip on the
-    // left of the canvas, canvas+palette+status in the middle, and the
-    // thumbnail accordion on the right inside the gray panel (spare space)
-    const topbar = newDiv(aeditor, 'pix_topbar');
-    const body = newDiv(aeditor, 'pix_body');
-    const toolscol = newDiv(body, 'pix_tools');
-    this.canvascol = newDiv(body, 'pix_canvascol');
-    this.createToolbarButtons(toolscol[0], topbar[0]);
-    this.canvascol.append(this.canvas);
-    this.canvascol.append(this.createPaletteButtons());
+    const cm = leftnode as CharmapEditor;
+    const topbar = cm.pixTopbar, toolscol = cm.pixTools, canvascol = cm.pixCanvascol;
+    topbar.empty();
+    toolscol.empty();
+    canvascol.empty();
+    this.canvascol = canvascol;
+    canvascol.append(this.canvas);
+    // palette row: swatches + the "technical" C64 buttons (bytes/addr/ptr) live here
+    this.palrow = newDiv(canvascol, 'pix_palrow');
+    this.palrow.append(this.createPaletteButtons());
+    this.createToolbarButtons(toolscol[0], topbar[0], this.palrow[0]);
     // [c64lp] status bar under the canvas: current sprite, decode mode, sizes
-    this.statusbar = newDiv(this.canvascol, 'pix_status');
+    this.statusbar = newDiv(canvascol, 'pix_status');
     this.updateStatus();
-    if (thumbs.length) body.append(thumbs);
     this.setPaletteColor(1);
   }
 
@@ -2344,7 +2351,10 @@ class PixEditor extends Viewer {
     if (this.palette === palette) return;
     this.palette = palette;
     this.curpalcol = -1;
-    if (this.aeditor) {
+    if (this.palrow) {
+      this.palbtnspan.remove();
+      this.palrow.prepend(this.createPaletteButtons()); // swatches before the C64 buttons
+    } else if (this.aeditor) {
       this.palbtnspan.remove();
       (this.canvascol || this.aeditor).append(this.createPaletteButtons());
     }
@@ -2416,7 +2426,7 @@ class PixEditor extends Viewer {
     return span;
   }
 
-  createToolbarButtons(toolsParent: HTMLElement, actionsParent: HTMLElement) {
+  createToolbarButtons(toolsParent: HTMLElement, actionsParent: HTMLElement, c64Parent?: HTMLElement) {
     // --- [c64lp] vertical tool strip, icon-only, one active tool (Photoshop-like) ---
     var tools = new Toolbar(toolsParent, toolsParent); // scope key bindings to the pixel editor
     const toolList: [PaintTool, string, string][] = [
@@ -2460,19 +2470,21 @@ class PixEditor extends Viewer {
     // vs. the .spd import/export that lives in the SpritePad file view
     bar.add(null, 'Import PNG… — scaled to fit, colors snapped to the palette', 'glyphicon-import', () => this.importImageFile());
     bar.add(null, 'Export PNG — native resolution', 'glyphicon-export', () => this.exportPng());
-    // [c64lp] C64 sprite extras: decode mode, bytes-to-code, load address/pointer
+    // [c64lp] C64 sprite extras (decode mode, bytes-to-code, load addr/pointer)
+    // go in the PALETTE ROW under the canvas, not in the top action bar, so the
+    // top bar never wraps onto many rows
     const cm = (this.left instanceof CharmapEditor) ? this.left : null;
     const mode = cm ? cm.spriteMode() : null;
-    if (cm && mode) {
-      bar.newGroup();
-      const bH = bar.add(null, 'Hi-res sprite mode (24×21, 1bpp)', 'glyphicon-unchecked', () => cm.setSpriteMode('hires'));
-      const bM = bar.add(null, 'Multicolor sprite mode (12×21 double-width pixels, 2bpp)', 'glyphicon-stop', () => cm.setSpriteMode('multicolor'));
+    if (cm && mode && c64Parent) {
+      var c64 = new Toolbar(c64Parent, c64Parent);
+      const bH = c64.add(null, 'Hi-res sprite mode (24×21, 1bpp)', 'glyphicon-unchecked', () => cm.setSpriteMode('hires'));
+      const bM = c64.add(null, 'Multicolor sprite mode (12×21 double-width pixels, 2bpp)', 'glyphicon-stop', () => cm.setSpriteMode('multicolor'));
       if (bH) bH.toggleClass('active', mode === 'hires');
       if (bM) bM.toggleClass('active', mode === 'multicolor');
-      bar.add(null, 'Copy bytes — the 64 sprite bytes as a .byte assembler block', 'glyphicon-file-code', () => this.copyTextToClipboard(this.spriteBytesAsm()));
-      bar.add(null, 'Insert at cursor — .byte block into the source file', 'glyphicon-log-in', () => this.insertSpriteBytesIntoSource());
-      const addr = $(document.createElement('input')).addClass('pix_addr').attr({ size: 6, placeholder: '$2000', title: 'Load address of the sprite data (hex)' }).appendTo(bar.grp).show();
-      const ptrlab = $(document.createElement('span')).addClass('btn_label pix_ptr').appendTo(bar.grp).show();
+      c64.add(null, 'Copy bytes — the 64 sprite bytes as a .byte assembler block', 'glyphicon-file-code', () => this.copyTextToClipboard(this.spriteBytesAsm()));
+      c64.add(null, 'Insert at cursor — .byte block into the source file', 'glyphicon-log-in', () => this.insertSpriteBytesIntoSource());
+      const addr = $(document.createElement('input')).addClass('pix_addr').attr({ size: 6, placeholder: '$2000', title: 'Load address of the sprite data (hex)' }).appendTo(c64.grp).show();
+      const ptrlab = $(document.createElement('span')).addClass('btn_label pix_ptr').appendTo(c64.grp).show();
       const updatePtr = () => {
         const a = parseInt(String(addr.val()).replace(/^\$/, ''), 16);
         if (isNaN(a) || a < 0 || a > 0xffff) { ptrlab.text(''); return; }
@@ -2482,7 +2494,7 @@ class PixEditor extends Viewer {
         ptrlab.toggleClass('pix_warn', !okAlign || !okBank);
       };
       addr.on('input change', updatePtr);
-      bar.add(null, 'Copy ptr — sprite pointer value (load address / 64)', 'glyphicon-tag', () => {
+      c64.add(null, 'Copy ptr — sprite pointer value (load address / 64)', 'glyphicon-tag', () => {
         const a = parseInt(String(addr.val()).replace(/^\$/, ''), 16);
         if (!isNaN(a) && a >= 0 && a <= 0xffff) this.copyTextToClipboard('$' + hex(a >> 6, 2));
       });

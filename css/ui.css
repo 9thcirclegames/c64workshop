@@ -1049,6 +1049,36 @@ div.asset_editor > * {
   align-items:center;
   min-width:0;
   max-width:100%;
+  flex:1 1 auto;
+}
+/* [c64lp] the drawing canvas zooms out when the panel narrows (like the emuscreen) */
+.pix_canvascol canvas.pixels {
+  max-width:100%;
+  height:auto;
+}
+.pix_placeholder {
+  color:#eee;
+  font-size:12px;
+  padding:2em;
+  text-align:center;
+}
+/* [c64lp] palette row under the canvas: swatches + C64 technical buttons */
+.pix_palrow {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px;
+  max-width:100%;
+}
+.pix_palrow .asset_toolbar {
+  padding:2px;
+  margin:2px;
+  display:inline-flex;
+  flex-wrap:wrap;
+  align-items:center;
+}
+.pix_palrow .btn_toolbar {
+  margin:0;
 }
 /* [c64lp] status bar under the sprite editor canvas */
 .pix_status {

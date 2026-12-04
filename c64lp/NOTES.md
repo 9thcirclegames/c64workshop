@@ -464,3 +464,22 @@ npm test: 1142 passing / 0 failing.
   editor canvas 24x21 backing / 384x336 CSS, accordion survives repeated clicks.
 - CSS: base .asset_gridwrap = compact wrapping strip; .pix_body .asset_gridwrap
   = vertical scrollable accordion (width 64px, max-height 70vh, column flex).
+
+## Stable sprite-editor layout: panel always visible, vertical accordion from the start, C64 buttons in the palette row, responsive canvas
+
+- CharmapEditor.updateRight now builds the gray panel ONCE and keeps it
+  visible: pix_topbar | pix_body(pix_tools | pix_canvascol(placeholder) |
+  asset_gridwrap). The thumbnail accordion is vertical inside pix_body from
+  the start (right of the canvas area). makeEditable only fills canvascol
+  (canvas+palette row+status) and rebuilds the toolbar buttons.
+- The "technical" C64 sprite buttons (Hi-res/Multicolor, Copy bytes, Insert at
+  cursor, load addr + ptr, Copy ptr) moved from the top action bar into the
+  palette row under the canvas (.pix_palrow), so the top bar has only
+  Clipboard/History/Transform/PNG and never wraps onto many rows.
+- Canvas is responsive like the emuscreen: style width = preferred size,
+  max-width:100%, height:auto -> when the panel narrows the sprite zooms out
+  (pixels get smaller) instead of overflowing. Backing store is physical
+  (24x21), so the ratio stays correct at any zoom.
+- Verified with jsdom smoke test: pre-click panel visible with placeholder +
+  4 thumbs in accordion; post-click canvas 24x21/384px; palrow has swatches +
+  C64 toolbar; status bar updates per sprite; stable across repeated clicks.
