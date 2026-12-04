@@ -363,6 +363,24 @@ export function toggleAsmGutterSetting(): EditorSettings {
   return next;
 }
 
+// [c64lp] IDE sub-toolbar controls
+export function setTabSizeSetting(tabSize: number): EditorSettings {
+  const current = loadSettings();
+  const clamped = Math.max(1, Math.min(40, Math.round(Number(tabSize) || current.tabSize)));
+  const next: EditorSettings = { ...current, tabSize: clamped };
+  saveSettings(next);
+  applySettingsToAll(next);
+  return next;
+}
+
+export function toggleTabsToSpacesSetting(): EditorSettings {
+  const current = loadSettings();
+  const next: EditorSettings = { ...current, tabsToSpaces: !current.tabsToSpaces };
+  saveSettings(next);
+  applySettingsToAll(next);
+  return next;
+}
+
 export type SettingsTabId = "editor" | "emulator" | "toolchain";
 
 export interface SettingsModalContext {

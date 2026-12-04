@@ -24,6 +24,7 @@ function runner(failBios = false) {
   const commands: string[] = [];
   const joyCommands: string[] = [];
   const scheduledKeys: Array<[number, number, number, number]> = [];
+  const loadedFiles: string[] = [];
   const configuredOpts: Array<[string, number]> = [];
   const sidModels: number[] = [];
   const sidEngines: string[] = [];
@@ -41,9 +42,15 @@ function runner(failBios = false) {
     const a = addr & 0xffff;
     return mem[a] !== undefined ? mem[a] : 0;
   };
+  // fake WASM heap: take_user_snapshot reports a 4-byte buffer at address 1024
+  win.Module.HEAPU8 = new Uint8Array(8192);
+  win.Module.HEAPU8.set([9, 9, 9, 9], 1024);
+  win.Module._malloc = () => 4096;
+  win.Module._free = () => {};
   win.Module.cwrap = (name: string) => {
     switch (name) {
       case 'wasm_loadFile': return (filename: string) => {
+        loadedFiles.push(filename);
         if (filename === '1541.rom') return 'vc1541_rom';
         if (filename.endsWith('.d64')) disk = true;
         if (filename === 'basic.rom') return 'basic_rom';
@@ -52,6 +59,8 @@ function runner(failBios = false) {
         return '';
       };
       case 'wasm_get_cpu_cycles': return () => 600000;
+      case 'wasm_take_user_snapshot': return () => JSON.stringify({ address: 1024, size: 4, width: 0, height: 0 });
+      case 'wasm_sprite_info': return () => '100,50,200,60,0,0,0,0,0,0,0,0,0,0,0,0';
       case 'wasm_rom_info': return () => JSON.stringify({ drive_rom: 'Unknown ROM' });
       case 'wasm_has_disk': return () => disk;
       case 'wasm_auto_type': return (text: string) => commands.push(text);
@@ -71,7 +80,7 @@ function runner(failBios = false) {
     }
   };
   return {
-    dom, win, host: win.vc64Host, commands, joyCommands, scheduledKeys, mem,
+    dom, win, host: win.vc64Host, commands, joyCommands, scheduledKeys, mem, loadedFiles,
     configuredOpts, sidModels, sidEngines, secondSids, palettes, borderlessCalls, warpCalls,
   };
 }
@@ -319,6 +328,37 @@ describe('VirtualC64 browser runtime', () => {
       win.dispatchEvent(new win.KeyboardEvent('keydown', { code: 'ArrowRight', key: 'ArrowRight', cancelable: true }));
       win.dispatchEvent(new win.KeyboardEvent('keyup', { code: 'ArrowRight', key: 'ArrowRight', cancelable: true }));
       assert.deepStrictEqual(joyCommands, ['1PULL_RIGHT', '1RELEASE_X']);
+    } finally {
+      dom.window.close();
+    }
+  });
+
+  it('exposes cycle counter, derived raster position, snapshots and sprite info for the debug panels', async () => {
+    const { dom, win, host, loadedFiles } = runner();
+    try {
+      await win.Module.postRun[0]();
+      // 600000 cycles PAL: frame = floor(600000/19656) = 30, in-frame = 10320 -> line 163, cycle 51
+      assert.strictEqual(host.getCpuCycles(), 600000);
+      const pos = host.getRasterPos();
+      assert.strictEqual(pos.frame, 30);
+      assert.strictEqual(pos.line, 163);
+      assert.strictEqual(pos.cycle, 51);
+
+      // snapshot round-trip: takeSnapshot copies the shim buffer, loadSnapshot feeds it back as .v64
+      const snap = host.takeSnapshot();
+      assert.deepStrictEqual(Array.from(snap), [9, 9, 9, 9]);
+      loadedFiles.length = 0;
+      assert.strictEqual(host.loadSnapshot(snap), true);
+      assert.deepStrictEqual(loadedFiles, ['snapshot.v64']);
+
+      assert.deepStrictEqual(Array.from(host.getSpriteInfo()).slice(0, 4), [100, 50, 200, 60]);
+
+      // NTSC config switches the timing map (263 lines x 65 cycles = 17095)
+      host.applyConfig({ videoStandard: 'NTSC 60Hz 6567' });
+      const ntsc = host.getRasterPos();
+      assert.strictEqual(ntsc.frame, Math.floor(600000 / 17095));
+      assert.strictEqual(ntsc.line, Math.floor((600000 % 17095) / 65));
+      assert.strictEqual(ntsc.cycle, (600000 % 17095) % 65);
     } finally {
       dom.window.close();
     }

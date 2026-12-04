@@ -50,7 +50,9 @@ export class C64StateProvider {
       platform: this.core.id,
       rewind: this.core.supportsRewind,
       probe: !!machine && hasProbe(machine),
-      rasterPos: chips,
+      // [c64lp] VirtualC64 iframe exposes no chip internals, but the iframe host
+      // reports the raster position derived from the CPU cycle counter
+      rasterPos: chips || typeof this.core.getRasterPos === 'function',
       internal: chips,
       granularity: (this.core.history ? this.core.history.core.granularity : 'none') as C64Capabilities['granularity'],
     };
@@ -222,7 +224,9 @@ export class C64StateProvider {
   }
 
   /** Degraded path for cores without a Chips machine (e.g. c64.vc64): peek
-   *  registers through the CPU bus. No raster, no internals, no rewind. */
+   *  registers through the CPU bus. On VirtualC64 the raster position is
+   *  derived from the CPU cycle counter; internals and CPU registers stay
+   *  unavailable (not exposed by the WASM shim). */
   private snapshotPeek(): C64Snapshot {
     const read = (a: number) => this.core.read(a);
     const regs = (base: number, n: number) => { const r: number[] = []; for (let i = 0; i < n; i++) r.push(read(base + i)); return r; };
@@ -236,11 +240,12 @@ export class C64StateProvider {
       C: c.C | 0, Z: c.Z | 0, I: c.I | 0, D: c.D | 0, V: c.V | 0, N: c.N | 0, R: !!c.R,
       source: 'register',
     } : null;
+    const raster = typeof this.core.getRasterPos === 'function' ? this.core.getRasterPos() : null;
     const colorRam = new Uint8Array(0x400);
     for (let i = 0; i < 0x400; i++) colorRam[i] = read(0xd800 + i) & 0x0f;
     return {
       at: this.core.now(),
-      inPast: false,
+      inPast: this.core.isInPast(),
       ram: null,
       colorRam,
       cpu,
@@ -248,11 +253,11 @@ export class C64StateProvider {
       banking: bankingSnapshot(port01, ioMapped, cia2regs[0], 'derived'),
       vic: {
         registers: vicRegs,
-        rasterX: null,
-        rasterY: null,
+        rasterX: raster ? raster.cycle : null,
+        rasterY: raster ? raster.line : null,
         rasterCompare: vicRegs[0x12] | ((vicRegs[0x11] & 0x80) ? 0x100 : 0),
         badline: null,
-        source: { registers: 'register', raster: 'unavailable', badline: 'unavailable' },
+        source: { registers: 'register', raster: raster ? 'derived' : 'unavailable', badline: 'unavailable' },
       },
       sid: { registers: regs(0xd400, 0x20), source: 'register' },
       cia1: ciaSnapshot(regs(0xdc00, 0x10), 'register'),

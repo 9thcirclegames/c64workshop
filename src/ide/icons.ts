@@ -3,7 +3,7 @@ import {
   Binary, BookOpen, ChevronDown, ChevronRight, ChevronUp, Circle, CircleHelp, CirclePlay,
   CircleX, ClipboardPaste, Clock3, Columns2, Copy, Cpu, Diamond, Disc, Download, Eye, FastForward,
   FileCode2, FilePlus2, FileText, Filter, FlipHorizontal2, FlipVertical2, Folder, FolderOpen,
-  FolderPlus, GitBranch, HardDrive, Hash, Import, Layers, ListTree, LocateFixed, Menu, Monitor, OctagonPause, Package,
+  FolderPlus, GitBranch, HardDrive, Hash, Import, IndentIncrease, Layers, ListTree, LocateFixed, Menu, Monitor, OctagonPause, Package,
   PaintBucket, Palette, Pause, Pencil, Pipette, Play, Rewind, RotateCcw, RotateCw, Scan, Scissors, Search, Settings2, ShieldCheck, SkipBack, SkipForward,
   Slash, Square, Tag, LogIn, Terminal, Trash2, TriangleAlert, Undo2, Redo2, Upload, Volume2, VolumeX, createElement,
 } from 'lucide';
@@ -76,6 +76,7 @@ const glyphs = {
   'icon-tool-breakpoints': OctagonPause,
   'icon-tool-debugtree': ListTree,
   'icon-tool-probes': Activity,
+  'icon-tool-indent': IndentIncrease, // [c64lp] IDE sub-toolbar: tabs/spaces toggle
   'icon-tool-c64screen': Monitor,
   'icon-tool-reference': BookOpen,
   'icon-tool-wiki': CircleHelp,

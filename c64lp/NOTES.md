@@ -34,9 +34,10 @@ the WASM glue (`chips/wasm/c64.c`) is this project's own code and may be extende
    (only `c64_quickload`), so the 2B.1 memory map is $01-based only; cartridge
    ROM would show as RAM.
 6. **Two C64 environments.** `c64` (Chips WASM: rewind, probe, raster, internals)
-   vs `c64.vc64` (VirtualC64 iframe: peek/poke + register dump only, no
-   saveState/probe/timeline). `C64Capabilities` exposes the difference; panels
-   degrade to register views on vc64.
+   vs `c64.vc64` (VirtualC64 iframe: bus peek/poke, CPU cycle counter -> derived
+   raster position, native snapshots -> frame-granular rewind timeline; no bus
+   probe, no chip internals / CPU registers — the WASM shim does not export them).
+   `C64Capabilities` exposes the difference; panels degrade accordingly on vc64.
 
 ## Decisions
 
@@ -172,8 +173,10 @@ the WASM glue (`chips/wasm/c64.c`) is this project's own code and may be extende
   panel header draws the current raster line/cycle and numbered sprite boxes
   (`c64lp/panels/overlay.ts`, same linear map as the emulator crosshair).
   Off = the callback returns immediately, zero cost per frame.
-- Remaining known limit: on `c64.vc64` the panels are register-only (iframe
-  host: peek/poke + register dump, no probe/timeline).
+- Remaining known limit: on `c64.vc64` there is no bus probe and no chip
+  internals / CPU registers (the WASM shim exports only peek/poke, the cycle
+  counter, snapshots and sprite positions). Panels get registers via peek,
+  raster from the cycle counter, and a frame-granular rewind from snapshots.
 
 ## Fixes after in-app testing
 
@@ -499,3 +502,19 @@ npm test: 1142 passing / 0 failing.
   transform commits one step).
 - offscreen changed from Map to a plain record ({ "x,y": value }) to match the
   bracket access used everywhere.
+
+## Toolbar riorganizzata in aree tematiche (sx -> dx)
+
+- Blocco **Editor** (tools-group-editors): solo i pulsanti editor sorgenti /
+  sprite editor (altri editor in futuro).
+- Nuova **sub-toolbar IDE** (tools-group-ide) dentro la barra: toggle numeri
+  di riga, toggle colonna disassemblato/cicli (spostati dal vecchio gruppo
+  code), + nuovi controlli indentazione: select larghezza indent (2/4/8 sp,
+  `setTabSizeSetting`) e toggle spazi/tab (`toggleTabsToSpacesSetting`),
+  entrambi in settings.ts e applicati a tutti gli editor via i compartment
+  esistenti; syncNavigationState aggiorna anche questi controlli.
+- Blocco **Debug** (tools-group-debug): disasm/mem/memmap/vram/breakpoints/
+  debugtree + la dropdown **Sonde** spostata dentro questa pill.
+- Blocco **Cerca** (tools-group-search): solo la lente (mod+shift+f),
+  immediately left of the right-pane block (margin-left:auto of util).
+- Blocco **right pane** (tools-group-util) invariato a fondo dx.

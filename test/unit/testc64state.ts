@@ -205,4 +205,90 @@ describe('C64StateProvider (2B.0)', function () {
     assert.strictEqual(snap.vic.source.raster, 'unavailable');
     assert.throws(() => p.snapshot(timestamp(1, 0)), /rewind/);
   });
+
+  it('host with getRasterPos exposes a derived raster position (vc64-style)', function () {
+    const stub: any = {
+      id: 'c64.vc64',
+      get machine() { return null; },
+      get history() { return null; },
+      get supportsRewind() { return false; },
+      now: () => timestamp(3, 0),
+      isInPast: () => false,
+      read: (a: number) => (a === 1 ? 0x37 : 0),
+      getCPUState: () => null,
+      getRasterPos: () => ({ frame: 3, line: 163, cycle: 51 }),
+    };
+    const p = new C64StateProvider(stub);
+    const cap = p.capabilities;
+    assert.strictEqual(cap.rasterPos, true);
+    assert.strictEqual(cap.probe, false);
+    assert.strictEqual(cap.internal, false);
+    const snap = p.snapshot();
+    assert.strictEqual(snap.vic.rasterY, 163);
+    assert.strictEqual(snap.vic.rasterX, 51);
+    assert.strictEqual(snap.vic.source.raster, 'derived');
+  });
+
+  it('platformHost on a VirtualC64-like platform: cycle-driven now(), snapshot rewind, derived raster', function () {
+    const { platformHost } = require('../../c64lp/panels/host');
+    const CPF = 312 * 63; // PAL cycles per frame
+    let cycles = 0;
+    let restored: Uint8Array | null = null;
+    let pauses = 0;
+    const fake: any = {
+      readAddress: (a: number) => (a === 1 ? 0x37 : a === 0xd011 ? 0x1b : 0),
+      getCPUState: () => null,
+      machine: null,
+      getCpuCycles: () => cycles,
+      getRuntimeConfig: () => ({ videoStandard: 'PAL 50Hz 6569 R3' }),
+      getRasterPos: () => {
+        const c = ((cycles % CPF) + CPF) % CPF;
+        return { frame: Math.floor(cycles / CPF), line: Math.floor(c / 63), cycle: c % 63 };
+      },
+      takeSnapshotBytes: () => new Uint8Array([Math.floor(cycles / CPF) & 0xff]), // encode the frame in the snapshot
+      loadSnapshotBytes: (b: Uint8Array) => { restored = b; cycles = b[0] * CPF; return true; }, // restores that frame's cycles
+      pause: () => { pauses++; },
+    };
+    const p = new C64StateProvider(platformHost('c64.vc64', fake));
+
+    // run three frames, touching now() at each frame boundary so snapshots get recorded
+    cycles = 1 * CPF + 10; p.core.now();
+    cycles = 2 * CPF + 20; p.core.now();
+    cycles = 3 * CPF + 100; p.core.now();
+
+    const cap = p.capabilities;
+    assert.strictEqual(cap.rewind, true);       // snapshot timeline available
+    assert.strictEqual(cap.probe, false);       // no bus probe on vc64
+    assert.strictEqual(cap.rasterPos, true);    // cycle-derived raster
+    assert.strictEqual(cap.internal, false);
+    assert.strictEqual(cap.granularity, 'frame');
+
+    assert.deepStrictEqual(p.core.now(), timestamp(3, 100));
+    const snap = p.snapshot();
+    assert.strictEqual(snap.vic.rasterY, 1);    // 100 cycles into the frame -> line 1
+    assert.strictEqual(snap.vic.rasterX, 37);   // 100 % 63
+    assert.strictEqual(snap.vic.source.raster, 'derived');
+    assert.strictEqual(snap.inPast, false);
+
+    assert.deepStrictEqual(p.core.history.first(), timestamp(1, 0));
+    assert.deepStrictEqual(p.core.history.last(), timestamp(3, 0));
+
+    // seek back to frame 1: pauses and restores the recorded snapshot
+    p.core.seek(timestamp(1, 0));
+    assert.strictEqual(pauses, 1);
+    assert.deepStrictEqual(Array.from(restored as any), [1]);
+    assert.deepStrictEqual(p.core.now(), timestamp(1, 0));
+    assert.strictEqual(p.core.isInPast(), true);
+    assert.strictEqual(p.snapshot().inPast, true);
+
+    // back to live head (as if resumed): the old future past the seek point is dropped
+    cycles = 3 * CPF + 100;
+    p.core.now();
+    assert.strictEqual(p.core.isInPast(), false);
+    // seeking before the oldest recorded frame throws a clear error
+    assert.throws(() => p.core.seek(timestamp(0, 0)), /no recorded snapshot/);
+    // seeking past the head clamps to the newest recorded frame
+    p.core.seek(timestamp(99, 0));
+    assert.deepStrictEqual(p.core.now(), timestamp(3, 0));
+  });
 });

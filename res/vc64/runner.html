@@ -87,6 +87,7 @@
   let wasm_rom_info = null;
   let wasm_sprite_info = null;
   let wasm_get_cpu_cycles = null;
+  let wasm_take_user_snapshot = null;
   let wasm_has_disk = null;
   let wasm_eject_disk = null;
   let wasm_get_sound_buffer_address = null;
@@ -281,6 +282,72 @@
     }
   }
 
+  // [c64lp] debug-inspection helpers: the WASM shim exposes the CPU cycle
+  // counter (from which the raster position is derived) and full machine
+  // snapshots (takeSnapshot/loadSnapshot) — enough for the learning panels
+  // to show live raster position and a frame-granular rewind timeline.
+  function videoTiming() {
+    const pal = /^PAL/i.test(String(currentConfig.videoStandard || 'PAL'));
+    // PAL: 312 lines x 63 cycles; NTSC: 263 lines x 65 cycles
+    return pal ? { lines: 312, cyclesPerLine: 63 } : { lines: 263, cyclesPerLine: 65 };
+  }
+
+  function getRasterPos() {
+    if (!wasmReady || !wasm_get_cpu_cycles) return null;
+    const t = videoTiming();
+    const cyclesPerFrame = t.lines * t.cyclesPerLine;
+    const total = getCpuCycles();
+    if (!Number.isFinite(total) || total < 0) return null;
+    const inFrame = ((total % cyclesPerFrame) + cyclesPerFrame) % cyclesPerFrame;
+    return {
+      frame: Math.floor(total / cyclesPerFrame),
+      line: Math.floor(inFrame / t.cyclesPerLine),
+      cycle: inFrame % t.cyclesPerLine,
+    };
+  }
+
+  function takeSnapshot() {
+    if (!wasmReady || !wasm_take_user_snapshot || !Module.HEAPU8) return null;
+    try {
+      const info = JSON.parse(wasm_take_user_snapshot());
+      if (!info || !info.address || !info.size) return null;
+      // the shim frees the previous snapshot on the next call, so copy the bytes out
+      return Module.HEAPU8.slice(info.address, info.address + info.size);
+    } catch {
+      return null;
+    }
+  }
+
+  function loadSnapshot(bytes) {
+    if (!wasmReady || !wasm_loadfile || !bytes || !bytes.byteLength) return false;
+    if (typeof Module._malloc !== 'function' || typeof Module._free !== 'function' || !Module.HEAPU8) return false;
+    const ptr = Module._malloc(bytes.byteLength);
+    if (!ptr) return false;
+    try {
+      Module.HEAPU8.set(bytes, ptr);
+      // mainsdl.cpp routes any non-rom/bin file that Snapshot::isCompatible
+      // accepts (".v64") to c64.loadSnapshot()
+      wasm_loadfile('snapshot.v64', ptr, bytes.byteLength, 0);
+    } finally {
+      Module._free(ptr);
+    }
+    // a restored snapshot must not run on by itself while the user inspects the past
+    if (!running && wasm_halt) wasm_halt();
+    return true;
+  }
+
+  function getSpriteInfo() {
+    if (!wasmReady || !wasm_sprite_info) return null;
+    try {
+      const s = wasm_sprite_info();
+      if (!s) return null;
+      const parts = String(s).split(',').map((v) => Number(v));
+      return parts.length === 16 && parts.every((n) => Number.isFinite(n)) ? parts : null;
+    } catch {
+      return null;
+    }
+  }
+
   window.message_handler = function(msg, data1, data2) {
     queueMicrotask(() => {
       if (serialWaiter) {
@@ -371,6 +438,7 @@
     wasm_rom_info = Module.cwrap('wasm_rom_info', 'string');
     wasm_sprite_info = Module.cwrap('wasm_sprite_info', 'string');
     wasm_get_cpu_cycles = Module.cwrap('wasm_get_cpu_cycles', 'number');
+    wasm_take_user_snapshot = Module.cwrap('wasm_take_user_snapshot', 'string');
     wasm_has_disk = Module.cwrap('wasm_has_disk', 'number', ['string']);
     wasm_eject_disk = Module.cwrap('wasm_eject_disk', 'undefined', ['string']);
     wasm_get_sound_buffer_address = Module.cwrap('wasm_get_sound_buffer_address', 'number');
@@ -715,6 +783,12 @@
       Module._wasm_poke(addr & 0xffff, val & 0xff);
     },
     handleKeyEvent,
+    // [c64lp] debug-inspection surface for the learning panels
+    getCpuCycles,
+    getRasterPos,
+    takeSnapshot,
+    loadSnapshot,
+    getSpriteInfo,
     getDebugTree: () => {
       if (!wasmReady) return { status: 'initializing' };
       let romInfo = {};

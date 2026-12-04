@@ -91,6 +91,15 @@ body {
   min-width: 0;
 }
 .tools-bar .tools-group-util { margin-left: auto; }
+/* [c64lp] IDE sub-toolbar select (indent width) */
+.tools-bar .tool-select {
+  background: var(--ide-raised);
+  color: var(--ide-text);
+  border: 1px solid var(--ide-border);
+  border-radius: 6px;
+  padding: 3px 4px;
+  font-size: 12px;
+}
 .tools-dropdown { display: inline-flex; }
 .tool-dropdown-btn {
   display: inline-flex;

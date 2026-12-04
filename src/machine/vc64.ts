@@ -57,6 +57,13 @@ export interface VC64IframeHost {
   writeAddress(addr: number, val: number): void;
   handleKeyEvent(e: KeyboardEvent, isDown: boolean): void;
   getDebugTree(): Record<string, any>;
+  // [c64lp] debug-inspection surface (res/vc64/runner.html): CPU cycle counter,
+  // raster position derived from it, full machine snapshots, sprite positions
+  getCpuCycles?(): number;
+  getRasterPos?(): { frame: number; line: number; cycle: number } | null;
+  takeSnapshot?(): Uint8Array | null;
+  loadSnapshot?(bytes: Uint8Array): boolean;
+  getSpriteInfo?(): number[] | null;
 }
 
 function decodeBase64Bytes(b64: string): Uint8Array {
@@ -441,6 +448,33 @@ export abstract class BaseC64VirtualC64Platform implements Platform {
       return host.readAddress(a) & 0xff;
     }
     return 0;
+  }
+
+  // [c64lp] debug-inspection passthroughs to the iframe host (runner.html)
+
+  getCpuCycles(): number {
+    const host = this.getHost();
+    return host?.getCpuCycles ? host.getCpuCycles() : 0;
+  }
+
+  getRasterPos(): { frame: number; line: number; cycle: number } | null {
+    const host = this.getHost();
+    return host?.getRasterPos ? host.getRasterPos() : null;
+  }
+
+  takeSnapshotBytes(): Uint8Array | null {
+    const host = this.getHost();
+    return host?.takeSnapshot && host.isReady() ? host.takeSnapshot() : null;
+  }
+
+  loadSnapshotBytes(bytes: Uint8Array): boolean {
+    const host = this.getHost();
+    return host?.loadSnapshot ? host.loadSnapshot(bytes) : false;
+  }
+
+  getSpriteInfo(): number[] | null {
+    const host = this.getHost();
+    return host?.getSpriteInfo ? host.getSpriteInfo() : null;
   }
 
   getOriginPC(): number {

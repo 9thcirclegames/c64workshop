@@ -26,8 +26,10 @@ import {
   loadSettings,
   onSettingsApplied,
   openSettings,
+  setTabSizeSetting,
   toggleAsmGutterSetting,
   toggleLineNumbersSetting,
+  toggleTabsToSpacesSetting,
   toVC64RuntimeConfig,
 } from "./settings";
 import { getPersistStatusMessage, getQuotaExceededMessage, requestPersistentStorage } from "./storage";
@@ -168,10 +170,33 @@ function getC64Ctx(): C64PanelContext {
           if (mv && typeof mv.scrollToAddress === 'function') mv.scrollToAddress(addr);
         },
         // [c64lp] raw machine debug info (categories CPU/ZPRAM/Stack/PLA/CIA/
-        // VIC/SID) for the "Stato interno" sond panel
-        debugCategories: () => { const p: any = platform; return p.getDebugCategories ? p.getDebugCategories() : []; },
-        debugInfo: (cat: string, state: any) => { const p: any = platform; return p.getDebugInfo ? p.getDebugInfo(cat, state) : null; },
-        saveState: () => (platform.saveState ? platform.saveState() : null),
+        // VIC/SID) for the "Stato interno" sond panel. On cores without
+        // getDebugCategories (c64.vc64 iframe) fall back to the debug tree
+        // (registers/cycles/config the iframe host exposes).
+        debugCategories: () => {
+          const p: any = platform;
+          if (p.getDebugCategories) return p.getDebugCategories();
+          if (p.getDebugTree) { try { return Object.keys(p.getDebugTree() || {}); } catch { return []; } }
+          return [];
+        },
+        debugInfo: (cat: string, state: any) => {
+          const p: any = platform;
+          if (p.getDebugInfo) return p.getDebugInfo(cat, state);
+          if (p.getDebugTree) {
+            try {
+              const v = p.getDebugTree()[cat];
+              if (v == null) return null;
+              return typeof v === 'string' ? v : JSON.stringify(v, (_k, val) => (typeof val === 'function' ? '[function]' : val), 2);
+            } catch (e) { return String(e); }
+          }
+          return null;
+        },
+        saveState: () => {
+          if (platform.saveState) return platform.saveState();
+          const p: any = platform;
+          if (p.getDebugTree) { try { return p.getDebugTree(); } catch { return null; } }
+          return null;
+        },
       }
     );
     c64lpCtx.overlayOn = !!(platform as any).c64lpOverlayOn;
@@ -760,6 +785,26 @@ function syncNavigationState() {
     probesBtn.setAttribute('aria-pressed', probeActive ? 'true' : 'false');
   }
 
+  // [c64lp] IDE sub-toolbar controls reflect current settings
+  const curSettings = loadSettings();
+  const lnBtn = document.getElementById('toggle_line_numbers');
+  if (lnBtn) {
+    lnBtn.classList.toggle('is-active', curSettings.showLineNumbers);
+    lnBtn.setAttribute('aria-pressed', String(curSettings.showLineNumbers));
+  }
+  const agBtn = document.getElementById('toggle_asm_gutter');
+  if (agBtn) {
+    agBtn.classList.toggle('is-active', curSettings.showAsmGutter);
+    agBtn.setAttribute('aria-pressed', String(curSettings.showAsmGutter));
+  }
+  const tsSel = document.getElementById('setting_tab_size') as HTMLSelectElement | null;
+  if (tsSel && tsSel.value !== String(curSettings.tabSize)) tsSel.value = String(curSettings.tabSize);
+  const tbBtn = document.getElementById('toggle_tabs_to_spaces');
+  if (tbBtn) {
+    tbBtn.classList.toggle('is-active', curSettings.tabsToSpaces);
+    tbBtn.setAttribute('aria-pressed', String(curSettings.tabsToSpaces));
+  }
+
   toolsBar.querySelectorAll<HTMLAnchorElement>('a[data-probe-id]').forEach((a) => {
     const isCurrent = a.dataset.probeId === activeId;
     a.classList.toggle('dropdown-item-checked', isCurrent);
@@ -882,12 +927,17 @@ function setupToolsBar() {
     return btn;
   };
 
-  // 1. Code & Assets + Gutter Toggles
-  const codeGrp = makeGroup('tools-group-code');
-  addToolBtn(codeGrp, 'editor', 'icon-tool-editor', 'Source Editor');
-  addToolBtn(codeGrp, '#asseteditor', 'icon-tool-assets', 'Asset Editor');
+  // 1. Editor area: switch between the IDE (source) and the sprite/asset
+  //    editor; more editors will join this block in the future
+  const editorsGrp = makeGroup('tools-group-editors');
+  addToolBtn(editorsGrp, 'editor', 'icon-tool-editor', 'Source Editor');
+  addToolBtn(editorsGrp, '#asseteditor', 'icon-tool-assets', 'Asset Editor');
 
   const initialSettings = loadSettings();
+
+  // 2. IDE sub-toolbar: controls of the editor itself (line numbers column,
+  //    disassembly/cycles gutter, indentation) — typical low-level asm/C IDE
+  const ideGrp = makeGroup('tools-group-ide');
 
   const lineNumsBtn = document.createElement('button');
   lineNumsBtn.type = 'button';
@@ -902,7 +952,7 @@ function setupToolsBar() {
     toggleLineNumbersSetting();
     syncNavigationState();
   });
-  codeGrp.appendChild(lineNumsBtn);
+  ideGrp.appendChild(lineNumsBtn);
 
   const asmGutterBtn = document.createElement('button');
   asmGutterBtn.type = 'button';
@@ -917,17 +967,41 @@ function setupToolsBar() {
     toggleAsmGutterSetting();
     syncNavigationState();
   });
-  codeGrp.appendChild(asmGutterBtn);
+  ideGrp.appendChild(asmGutterBtn);
 
-  const searchBtn = document.createElement('button');
-  searchBtn.type = 'button';
-  searchBtn.id = 'dbg_search';
-  searchBtn.className = 'btn tool-icon-btn';
-  searchBtn.title = `Search (${formatKey('mod+shift+f')}) — Find symbols, files, addresses and docs`;
-  searchBtn.setAttribute('aria-label', 'Search');
-  searchBtn.appendChild(createUiIcon('glyphicon-search'));
-  searchBtn.addEventListener('click', () => openSearchDialog());
-  codeGrp.appendChild(searchBtn);
+  // indentation controls: width (2/4/8 spaces) + spaces-vs-tabs
+  const tabSizeSel = document.createElement('select');
+  tabSizeSel.id = 'setting_tab_size';
+  tabSizeSel.className = 'tool-select';
+  tabSizeSel.title = 'Indent width — spaces per indentation level in asm/C sources';
+  tabSizeSel.setAttribute('aria-label', 'Indent width');
+  for (const n of [2, 4, 8]) {
+    const o = document.createElement('option');
+    o.value = String(n);
+    o.textContent = `${n} sp`;
+    if (initialSettings.tabSize === n) o.selected = true;
+    tabSizeSel.appendChild(o);
+  }
+  tabSizeSel.addEventListener('change', () => {
+    setTabSizeSetting(Number(tabSizeSel.value));
+    syncNavigationState();
+  });
+  ideGrp.appendChild(tabSizeSel);
+
+  const tabsBtn = document.createElement('button');
+  tabsBtn.type = 'button';
+  tabsBtn.id = 'toggle_tabs_to_spaces';
+  tabsBtn.className = 'btn tool-icon-btn tool-toggle-btn';
+  tabsBtn.title = 'Indent with spaces (active) or tabs — whether the Tab key inserts spaces or a tab character';
+  tabsBtn.setAttribute('aria-label', 'Toggle tabs to spaces');
+  tabsBtn.setAttribute('aria-pressed', initialSettings.tabsToSpaces ? 'true' : 'false');
+  tabsBtn.classList.toggle('is-active', Boolean(initialSettings.tabsToSpaces));
+  tabsBtn.appendChild(createUiIcon('icon-tool-indent'));
+  tabsBtn.addEventListener('click', () => {
+    toggleTabsToSpacesSetting();
+    syncNavigationState();
+  });
+  ideGrp.appendChild(tabsBtn);
 
   // 2. Debug & Memory
   const debugGrp = makeGroup('tools-group-debug');
@@ -968,7 +1042,7 @@ function setupToolsBar() {
   const isC64 = Boolean(platform_id && platform_id.indexOf('c64') === 0);
   const hasProbes = Boolean(platform.startProbing || platform.newCodeAnalyzer);
   const sondeEnabled = hasProbes || isC64;
-  const sondeGrp = makeGroup('tools-group-sonde');
+  // [c64lp] the Sonde dropdown lives INSIDE the debug block (tools-group-debug)
   const dropdown = document.createElement('span');
   dropdown.className = 'dropdown tools-dropdown';
 
@@ -1076,9 +1150,23 @@ function setupToolsBar() {
   }
 
   dropdown.append(toggle, menu);
-  sondeGrp.appendChild(dropdown);
+  debugGrp.appendChild(dropdown); // Sonde dropdown inside the debug block
 
-  // 4. Right Pane Toggles (C64 Screen / C64 Reference / Wiki & Docs)
+  // 4. Search block: only the magnifier, immediately left of the right-pane
+  //    block (tools-group-util keeps margin-left:auto, so this lands right
+  //    before it on the far right)
+  const searchGrp = makeGroup('tools-group-search');
+  const searchBtn = document.createElement('button');
+  searchBtn.type = 'button';
+  searchBtn.id = 'dbg_search';
+  searchBtn.className = 'btn tool-icon-btn';
+  searchBtn.title = `Search (${formatKey('mod+shift+f')}) — Find symbols, files, addresses and docs`;
+  searchBtn.setAttribute('aria-label', 'Search');
+  searchBtn.appendChild(createUiIcon('glyphicon-search'));
+  searchBtn.addEventListener('click', () => openSearchDialog());
+  searchGrp.appendChild(searchBtn);
+
+  // 5. Right Pane Toggles (C64 Screen / C64 Reference / Wiki & Docs) — far right
   const utilGrp = makeGroup('tools-group-util');
   const addRightPaneToggleBtn = (
     id: string,

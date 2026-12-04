@@ -25,6 +25,9 @@ how much CPU time it used in the recent recorded frames.
 
 - On the Chips C64 (`c64`) the full timeline is available: opening the panels starts the
   recording, so watchpoints and "find the last write" work.
-- On VirtualC64 (`c64.vc64`) the panels degrade to register views (the iframe host exposes
-  no bus trace or state snapshots).
+- On VirtualC64 (`c64.vc64`) the panels read registers through the CPU bus (peek), the
+  raster position is derived from the CPU cycle counter, and the timeline/rewind works
+  at frame granularity (native core snapshots). Not available there: the bus trace
+  (watchpoints, event logs, per-frame IRQ/DMA bars) and the chip internals / CPU
+  registers, which the WASM shim does not expose.
 - Language: Settings → Editor → Interface → Language / Lingua (English/Italiano).
