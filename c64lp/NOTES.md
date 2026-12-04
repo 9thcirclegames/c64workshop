@@ -483,3 +483,19 @@ npm test: 1142 passing / 0 failing.
 - Verified with jsdom smoke test: pre-click panel visible with placeholder +
   4 thumbs in accordion; post-click canvas 24x21/384px; palrow has swatches +
   C64 toolbar; status bar updates per sprite; stable across repeated clicks.
+
+## Off-canvas buffer rework: virtual plane with absolute coordinates
+
+- translate() now treats the offscreen buffer as a virtual plane: existing
+  offscreen pixels shift with the image (absolute coords), and canvas pixels
+  pushed off are stored at their new absolute position. Verified by simulation:
+  multiple consecutive shifts in any direction restore the original exactly
+  (before, repeated shifts overwrote the single buffered row -> "first row
+  copied onto the incoming row").
+- rotate() now buffers source pixels whose forward-rotated position falls off
+  the canvas, so they are kept in the buffer and read back via getPixel on the
+  inverse rotation (best effort; on a non-square canvas 90deg rotation cannot
+  be a perfect bijection, but undo history still restores exactly since each
+  transform commits one step).
+- offscreen changed from Map to a plain record ({ "x,y": value }) to match the
+  bracket access used everywhere.

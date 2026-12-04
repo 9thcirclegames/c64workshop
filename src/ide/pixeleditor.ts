@@ -2110,7 +2110,11 @@ class PixEditor extends Viewer {
   statusbar: JQuery; // [c64lp] status line under the canvas
   statusInfo: { index: number, count: number } | null = null; // [c64lp]
   exportName: string; // [c64lp] base name for the PNG export button
-  offscreen: Map<string, number> = new Map();
+  // [c64lp] off-canvas pixel buffer: virtual plane coordinates "x,y" (may be
+  // negative or >= width/height) -> pixel value. Shifts and rotations store
+  // pixels that leave the canvas here, so the inverse operation brings them
+  // back instead of losing them.
+  offscreen: { [k: string]: number } = {};
 
   getPositionFromEvent(e): { x: number, y: number } {
     var dw = this.displayWidth;
@@ -2712,6 +2716,20 @@ class PixEditor extends Viewer {
   rotate(deg: number) {
     var s1 = Math.sin(deg * Math.PI / 180);
     var c1 = Math.cos(deg * Math.PI / 180);
+    // [c64lp] buffer the source pixels that rotate off-canvas (forward map is
+    // the inverse rotation), so rotating back restores them via getPixel
+    const w = this.width, h = this.height;
+    const old = this.rgbdata.slice();
+    for (let sy = 0; sy < h; sy++) {
+      for (let sx = 0; sx < w; sx++) {
+        if (this.isArtPixel(sx)) continue;
+        const xx = sx + 0.5 - w / 2.0, yy = sy + 0.5 - h / 2.0;
+        const dx2 = Math.round(xx * c1 + yy * s1 + w / 2.0 - 0.5);
+        const dy2 = Math.round(-xx * s1 + yy * c1 + h / 2.0 - 0.5);
+        if (!(dx2 >= 0 && dx2 < w && dy2 >= 0 && dy2 < h))
+          this.offscreen[dx2 + ',' + dy2] = old[sy * w + sx];
+      }
+    }
     this.remapPixels((x, y) => {
       var xx = x + 0.5 - this.width / 2.0;
       var yy = y + 0.5 - this.height / 2.0;
@@ -2734,11 +2752,14 @@ class PixEditor extends Viewer {
     });
   }
   translate(dx: number, dy: number) {
-    // dest(x,y) = src(x+dx, y+dy). Pixels pushed off-canvas are kept in the
-    // offscreen buffer (keyed by their off-canvas position), so shifting back
-    // brings them back into the grid instead of losing them.
+    // dest(x,y) = src(x+dx, y+dy). The offscreen buffer is a VIRTUAL PLANE with
+    // absolute coordinates: existing offscreen pixels move with the image, and
+    // canvas pixels pushed off-canvas are stored at their new absolute
+    // position. Shifting back then reads them and restores them exactly, even
+    // after multiple consecutive shifts.
     const w = this.width, h = this.height;
     const old = this.rgbdata.slice();
+    const oldOff = this.offscreen;
     const next = new Uint32Array(w * h);
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
@@ -2747,18 +2768,24 @@ class PixEditor extends Viewer {
         if (sx >= 0 && sx < w && sy >= 0 && sy < h) {
           next[y * w + x] = old[sy * w + sx];
         } else {
-          const o = this.offscreen[sx + ',' + sy];
+          const o = oldOff[sx + ',' + sy];
           next[y * w + x] = (o !== undefined) ? o : this.palette[0];
         }
       }
+    }
+    const newOff: { [k: string]: number } = {};
+    for (const k in oldOff) {
+      const parts = k.split(',');
+      newOff[(Number(parts[0]) - dx) + ',' + (Number(parts[1]) - dy)] = oldOff[k];
     }
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         if (this.isArtPixel(x)) continue;
         const nx = x - dx, ny = y - dy;
-        if (!(nx >= 0 && nx < w && ny >= 0 && ny < h)) this.offscreen[nx + ',' + ny] = old[y * w + x];
+        if (!(nx >= 0 && nx < w && ny >= 0 && ny < h)) newOff[nx + ',' + ny] = old[y * w + x];
       }
     }
+    this.offscreen = newOff;
     this.rgbdata.set(next);
     this.commit();
   }
