@@ -392,3 +392,11 @@ npm test: 1142 passing / 0 failing.
   (.asset_dual_col: column layout, .asset_grid flex-wrap, <br> hidden,
   max-height 18vh, scrollable), so the editor gets the full window width and
   the action bar packs into ~2 rows instead of one row per group.
+
+## Toolbar: group labels removed (tooltips only)
+
+- The static text labels in the pixel-editor action bar made it span one row
+  per group; removed all bar.label() calls (Toolbar.label() deleted too).
+  Group names live in the buttons' title tooltips; the action bar now packs
+  into 1-2 rows. The sprite-pointer result next to the load-address input
+  keeps a small inline readout (.pix_ptr).

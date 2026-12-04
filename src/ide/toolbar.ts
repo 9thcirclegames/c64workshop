@@ -73,12 +73,6 @@ export class Toolbar {
     newGroup() {
       return this.grp = $(document.createElement("span")).addClass("btn_group").appendTo(this.span).hide();
     }
-    // small text label inside the current group (e.g. to name a cluster of buttons)
-    label(text: string) {
-      const el = $(document.createElement("span")).addClass("btn_label").text(text);
-      this.grp.append(el).show();
-      return el;
-    }
     // button with a visible text caption next to the icon (clearer than icon-only)
     addLabeled(key: string, text: string, icon: string, alttext: string, fn: (e, combo) => void) {
       const btn = this.add(key, alttext, icon, fn);

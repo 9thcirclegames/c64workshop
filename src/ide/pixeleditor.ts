@@ -2346,17 +2346,14 @@ class PixEditor extends Viewer {
     var bar = new Toolbar(actionsParent, actionsParent);
     // one clipboard group instead of duplicated copy/paste commands:
     // Copy/Paste act on the selection if there is one, else on the whole image
-    bar.label('Clipboard');
     bar.addLabeled(null, 'Copy', 'glyphicon-copy', 'Copy the selection, or the whole image if nothing is selected', () => this.copySmart());
     bar.addLabeled(null, 'Cut', 'glyphicon-scissors', 'Cut the selection (fills it with the background color)', () => this.cutSmart());
     bar.addLabeled(null, 'Paste', 'glyphicon-paste', 'Paste the copied selection, or the copied image', () => this.pasteSmart());
     bar.newGroup();
-    bar.label('History');
     const ctx: EditorContext | null = (this.left as any)?.context ?? null;
     if (ctx && ctx.undo) bar.addLabeled('mod+z', 'Undo', 'glyphicon-arrow-left', 'Undo last edit', () => ctx.undo!());
     if (ctx && ctx.redo) bar.addLabeled('mod+shift+z', 'Redo', 'glyphicon-arrow-right', 'Redo edit', () => ctx.redo!());
     bar.newGroup();
-    bar.label('Transform');
     bar.addLabeled('ctrl+shift+h', 'Mirror H', 'glyphicon-resize-horizontal', 'Mirror horizontally (flip X, left-right)', this.flipX.bind(this));
     bar.addLabeled('ctrl+shift+v', 'Mirror V', 'glyphicon-resize-vertical', 'Mirror vertically (flip Y, top-bottom)', this.flipY.bind(this));
     bar.addLabeled('ctrl+shift+9', 'Rotate', 'glyphicon-repeat', 'Rotate 90°', this.rotate90.bind(this));
@@ -2367,7 +2364,6 @@ class PixEditor extends Viewer {
     bar.newGroup();
     // [c64lp] image file import/export as toolbar buttons (PNG), clearly scoped
     // vs. the .spd import/export that lives in the SpritePad file view
-    bar.label('PNG file');
     bar.addLabeled(null, 'Import PNG…', 'glyphicon-import', 'Import an image file: scaled to fit, colors snapped to the palette', () => this.importImageFile());
     bar.addLabeled(null, 'Export PNG', 'glyphicon-export', 'Download the current image as a PNG at native resolution', () => this.exportPng());
     // [c64lp] C64 sprite extras: decode mode, bytes-to-code, load address/pointer
@@ -2375,14 +2371,12 @@ class PixEditor extends Viewer {
     const mode = cm ? cm.spriteMode() : null;
     if (cm && mode) {
       bar.newGroup();
-      bar.label('C64 sprite');
       const bH = bar.addLabeled(null, 'Hi-res', 'glyphicon-record', 'Decode this sprite as hi-res (24×21, 1bpp)', () => cm.setSpriteMode('hires'));
       const bM = bar.addLabeled(null, 'Multicolor', 'glyphicon-stop', 'Decode this sprite as multicolor (12×21 double-width pixels, 2bpp)', () => cm.setSpriteMode('multicolor'));
       if (bH) bH.toggleClass('active', mode === 'hires');
       if (bM) bM.toggleClass('active', mode === 'multicolor');
       bar.addLabeled(null, 'Copy bytes', 'glyphicon-copy', 'Copy the 64 sprite bytes as a .byte assembler block', () => this.copyTextToClipboard(this.spriteBytesAsm()));
       bar.addLabeled(null, 'Insert at cursor', 'glyphicon-paste', 'Insert the .byte block into the source file at the cursor', () => this.insertSpriteBytesIntoSource());
-      bar.label('addr');
       const addr = $(document.createElement('input')).addClass('pix_addr').attr({ size: 6, placeholder: '$2000', title: 'Load address of the sprite data (hex)' }).appendTo(bar.grp).show();
       const ptrlab = $(document.createElement('span')).addClass('btn_label pix_ptr').appendTo(bar.grp).show();
       const updatePtr = () => {

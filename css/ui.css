@@ -338,9 +338,6 @@ div.memdump {
 }
 .btn_label {
   color: #ccc;
-  margin: 0 4px; /* [c64lp] spacing for group labels in the pixel-editor toolbar */
-  font-size: 0.85em;
-  white-space: nowrap;
 }
 .btn_active {
   color: #33cc33 !important;
@@ -1090,14 +1087,16 @@ div.asset_editor > * {
 .asset_dual_col div.asset_grid span {
   display:contents;
 }
-/* [c64lp] compact action bar: groups share rows instead of one row each */
+/* [c64lp] compact action bar: groups share rows instead of one row each;
+   group names are not shown as text, only as button tooltips */
 .pix_topbar .btn_group {
   padding:2px 4px;
   margin-left:6px;
 }
-.pix_topbar .btn_label {
+.pix_topbar .pix_ptr {
   font-size:0.8em;
   margin:0 3px;
+  white-space:nowrap;
 }
 .pix_topbar .btn {
   padding:2px 5px;
