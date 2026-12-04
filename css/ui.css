@@ -1007,6 +1007,8 @@ div.asset_editor {
   align-items:center;
   max-width:100%;
   min-width:0;
+  flex:1 1 auto; /* [c64lp] gray panel full width even before a sprite is selected */
+  width:100%;
 }
 /* [c64lp] children keep their full height and the top bar spans the full
    width, so when it wraps onto extra rows in a narrow window its buttons
@@ -1018,6 +1020,7 @@ div.asset_editor > * {
    tool strip on the left of the canvas, palette below the canvas */
 .pix_topbar {
   width:100%;
+  margin-bottom:8px; /* [c64lp] a little air between the toolbar and the sprite canvas */
 }
 .pix_topbar .btn_toolbar {
   width:100%;
@@ -1029,6 +1032,8 @@ div.asset_editor > * {
   gap:8px;
   max-width:100%;
   min-width:0;
+  align-self:stretch; /* [c64lp] gray panel full wide also before a sprite is selected */
+  width:100%;
 }
 .pix_tools .btn_toolbar {
   flex-direction:column;
@@ -1069,6 +1074,7 @@ div.asset_editor > * {
   align-items:center;
   gap:6px;
   max-width:100%;
+  margin-top:8px; /* [c64lp] a little air above the color/pointer sub-bar */
 }
 .pix_palrow .asset_toolbar {
   padding:2px;
