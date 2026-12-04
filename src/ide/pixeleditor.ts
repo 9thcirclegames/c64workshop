@@ -442,6 +442,11 @@ export type AssetFragment = {
   end?: number
   embedFile?: string
   error?: string
+  // [c64lp] IDE-side extras (not part of the parsed header): source-jump
+  // callback and info shown in the pixel editor's status bar
+  fileid?: string
+  assetMeta?: { fileid: string, startline: number | string, endline: number | string }
+  jumpToSource?: () => void
 };
 
 function getLineNumber(data: string, offset: number): number {
@@ -1506,6 +1511,7 @@ export class ImageChooser {
   height: number;
   gapX: number | null = null;
   gapBits: number = 8;
+  aspect: number = 1; // [c64lp] horizontal pixel aspect (e.g. 2 for C64 multicolor)
   viewers: Viewer[];
 
   recreate(parentdiv: JQuery, onclick) {
@@ -1522,7 +1528,9 @@ export class ImageChooser {
       viewer.gapX = this.gapX;
       viewer.gapBits = this.gapBits;
       viewer.recreate();
-      viewer.canvas.style.width = (viewer.displayWidth * cscale) + 'px'; // TODO
+      // [c64lp] apply the same aspect as the big editor, so thumbnails,
+      // editor canvas and emuscreen all show the same proportions
+      viewer.canvas.style.width = (viewer.displayWidth * cscale * this.aspect) + 'px'; // TODO
       viewer.canvas.title = 'Image $' + hex(i) + '. Click to select.';
       viewer.updateImage(imdata);
       $(viewer.canvas).addClass('asset_cell');
@@ -1726,6 +1734,9 @@ export class CharmapEditor extends PixNode {
   fmt;
   chooser;
   editor: PixEditor;
+  // [c64lp] info for the status bar under the canvas + source-jump callback
+  assetMeta: { fileid: string, startline: number | string, endline: number | string } | null = null;
+  onJumpToSource: (() => void) | null = null;
 
   constructor(context: EditorContext, parentdiv: JQuery, fmt: PixelEditorImageFormat) {
     super();
@@ -1768,6 +1779,7 @@ export class CharmapEditor extends PixNode {
       chooser.gapX = artBit;
       chooser.gapBits = this.fmt.bpw || 8;
     }
+    chooser.aspect = this.fmt.aspect || 1; // [c64lp] thumbnails use the same aspect as the editor
     chooser.recreate(agrid, (index, viewer) => {
       // TODO: variable scale?
       const aspect = this.fmt.aspect || 1.0;
@@ -1777,6 +1789,10 @@ export class CharmapEditor extends PixNode {
       const xscale = yscale * aspect;
       const im = this.createEditor(aeditor, viewer, xscale, yscale);
       im.exportName = 'image_' + hex(index, 2); // [c64lp] PNG export file name
+      // [c64lp] status bar under the canvas: which sprite, decode mode, sizes, source link
+      im.statusInfo = { index: index, count: this.rgbimgs.length, meta: this.assetMeta };
+      im.jumpToSource = this.onJumpToSource;
+      im.updateStatus();
       this.context.setCurrentEditor(aeditor, $(viewer.canvas), this);
       this.rgbimgs[index] = viewer.rgbdata;
     });
@@ -2042,6 +2058,9 @@ class PixEditor extends Viewer {
   palbtnspan: JQuery;
   aeditor: JQuery;
   canvascol: JQuery; // [c64lp] column holding canvas + palette (right of the tool strip)
+  statusbar: JQuery; // [c64lp] status line under the canvas
+  statusInfo: { index: number, count: number, meta: any } | null = null; // [c64lp]
+  jumpToSource: (() => void) | null = null; // [c64lp]
   exportName: string; // [c64lp] base name for the PNG export button
   offscreen: Map<string, number> = new Map();
 
@@ -2195,7 +2214,43 @@ class PixEditor extends Viewer {
     this.createToolbarButtons(toolscol[0], topbar[0]);
     this.canvascol.append(this.canvas);
     this.canvascol.append(this.createPaletteButtons());
+    // [c64lp] status bar under the canvas: current sprite, decode mode, sizes, source link
+    this.statusbar = newDiv(this.canvascol, 'pix_status');
+    this.updateStatus();
     this.setPaletteColor(1);
+  }
+
+  // [c64lp] human-readable status line under the canvas (updates per sprite/mode)
+  updateStatus() {
+    if (!this.statusbar) return;
+    const bar = this.statusbar.empty();
+    const si = this.statusInfo;
+    const fmt = (this.left instanceof CharmapEditor) ? this.left.fmt : null;
+    const parts: JQuery[] = [];
+    const add = (text: string, cls?: string) => {
+      const s = $(document.createElement('span'));
+      if (cls) s.addClass(cls);
+      s.text(text);
+      bar.append(s);
+      parts.push(s);
+    };
+    if (si) add(`sprite ${si.index + 1}/${si.count}`);
+    if (fmt) {
+      const aspect = fmt.aspect || 1;
+      const physW = Math.round(fmt.w * aspect);
+      add(`${fmt.w}×${fmt.h} logical → ${physW}×${fmt.h} px` + (aspect !== 1 ? ` (aspect ${aspect}:1)` : ''));
+      const mode = c64SpriteMode(fmt);
+      if (mode) add(mode === 'multicolor' ? 'multicolor, 2bpp double-width px' : 'hi-res, 1bpp');
+      const wpimg = fmt.wpimg || Math.ceil(fmt.w * (fmt.bpp || 1) / 8) * fmt.h;
+      add(`${wpimg} B/sprite`);
+    }
+    if (si && si.meta) {
+      const link = $(document.createElement('a')).addClass('pix_srclink')
+        .text(`↗ source lines ${si.meta.startline}-${si.meta.endline}`)
+        .attr('title', 'Jump to the asset in the source file');
+      if (this.jumpToSource) link.click(() => this.jumpToSource!());
+      bar.append(link);
+    }
   }
 
   // [c64lp] select a paint tool and refresh the toolbar button states

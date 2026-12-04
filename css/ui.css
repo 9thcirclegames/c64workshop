@@ -1049,6 +1049,27 @@ div.asset_editor > * {
   min-width:0;
   max-width:100%;
 }
+/* [c64lp] status bar under the sprite editor canvas */
+.pix_status {
+  margin-top:6px;
+  font-size:11px;
+  color:#ddd;
+  background:#333;
+  border:1px solid #444;
+  border-radius:6px;
+  padding:3px 8px;
+  white-space:nowrap;
+}
+.pix_status span + span::before,
+.pix_status span + a::before {
+  content:' · ';
+  color:#888;
+}
+.pix_srclink {
+  color:#8ab4f8;
+  cursor:pointer;
+  text-decoration:underline;
+}
 .glyphicon-stop .ui-icon {
   fill:currentColor; /* filled-rectangle tool icon */
 }

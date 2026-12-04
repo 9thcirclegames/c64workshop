@@ -409,3 +409,16 @@ npm test: 1142 passing / 0 failing.
   ambiguity: Undo2/Redo2 (glyphicon-undo/redo), FileCode2 for "copy bytes",
   LogIn for "insert at cursor", Tag for "copy ptr", outline vs filled Square
   for Hi-res vs Multicolor mode. The load-address input + ptr readout stay.
+
+## Sprite editor: status bar under canvas, header cleanup, aspect coherence
+
+- The raw asset header JSON ("↗ 20-57 /*{w:12,...}*/") no longer sits above
+  the inventory; asset blocks keep only the ↗ lines jump-to-source link.
+- New status bar under the canvas (.pix_status, PixEditor.updateStatus):
+  "sprite i/N · WxH logical -> physW×H px (aspect a:1) · hi-res/multicolor ·
+  N B/sprite · ↗ source lines x-y" (link jumps to source). Updates on sprite
+  selection and on mode switch (setSpriteMode rebuilds the editor).
+- aspect verified: header parse keeps aspect, editor canvas math gives
+  24x21 physical for w:12 aspect:2 (checked by replicating the computation);
+  thumbnails (ImageChooser) now apply the same aspect, so filmstrip, editor
+  canvas and emuscreen agree.

@@ -270,7 +270,7 @@ export class AssetEditorView implements ProjectView, pixed.EditorContext {
     return updateAllCells;
   }
 
-  addPixelEditor(parentdiv: JQuery, firstnode: pixed.PixNode, fmt: pixed.PixelEditorImageFormat) {
+  addPixelEditor(parentdiv: JQuery, firstnode: pixed.PixNode, fmt: pixed.PixelEditorImageFormat, frag?: pixed.AssetFragment) {
     // data -> pixels
     fmt.xform = 'scale(2)';
     var mapper = new pixed.Mapper(fmt);
@@ -280,7 +280,13 @@ export class AssetEditorView implements ProjectView, pixed.EditorContext {
     var palizer = new pixed.Palettizer(this, fmt);
     mapper.addRight(palizer);
     // add view objects
-    palizer.addRight(new pixed.CharmapEditor(this, newDiv(parentdiv), fmt));
+    // [c64lp] pass source-range info + jump callback for the editor status bar
+    const ce = new pixed.CharmapEditor(this, newDiv(parentdiv), fmt);
+    if (frag) {
+      ce.assetMeta = frag.assetMeta || null;
+      ce.onJumpToSource = frag.jumpToSource || null;
+    }
+    palizer.addRight(ce);
   }
 
   // tile indices -> indexed image (converter) -> RGBA -> map viewer
@@ -362,13 +368,17 @@ export class AssetEditorView implements ProjectView, pixed.EditorContext {
         linenos.append('-');
         $('<span class="asset_lineno"/>').text(frag.endline).appendTo(linenos);
         linenos.attr('title', 'Jump to source');
-        linenos.click(() => {
+        // [c64lp] the raw header JSON used to sit here; it now lives, human-readable,
+        // in the status bar under the sprite editor canvas
+        const jumpToSource = () => {
           var editor = projectWindows.createOrShow(frag.fileid, true);
           if (editor && (editor as any).highlightLines) {
             (editor as any).highlightLines(frag.startline - 1, (typeof frag.endline === 'number' && frag.endline > 0 ? frag.endline : frag.startline) - 1);
           }
-        });
-        snip.append(' ' + frag.header);
+        };
+        linenos.click(jumpToSource);
+        frag.jumpToSource = jumpToSource;
+        frag.assetMeta = { fileid: frag.fileid, startline: frag.startline, endline: frag.endline };
         if (frag.error) {
           $('<div class="asset_error_msg"/>').text(frag.error).appendTo(block);
           continue;
@@ -432,7 +442,7 @@ export class AssetEditorView implements ProjectView, pixed.EditorContext {
           }
           // is this a bitmap?
           else if (frag.fmt.w > 0 && frag.fmt.h > 0) {
-            this.addPixelEditor(block, node, frag.fmt);
+            this.addPixelEditor(block, node, frag.fmt, frag);
             this.registerAsset("charmap", first, 1);
             nassets++;
           }
