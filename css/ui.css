@@ -1075,23 +1075,19 @@ div.asset_editor > * {
 .pix_ptr.pix_warn {
   color:#ff6666;
 }
-/* [c64lp] thumbnail navigator: vertical, scrollable, collapsible accordion on
-   the RIGHT of the canvas, INSIDE the gray editor panel (spare space) */
-.pix_body .asset_gridwrap {
-  order:3;
-  flex:0 0 auto;
+/* [c64lp] thumbnail navigator. Before the editor opens it sits in the asset
+   row as a compact wrapping strip; once the editor opens, makeEditable moves
+   it INSIDE the gray panel as a vertical scrollable collapsible accordion on
+   the RIGHT of the canvas (spare space) */
+.asset_gridwrap {
+  flex:0 1 auto;
   min-width:0;
-  width:64px;
-  max-height:70vh;
-  overflow-y:auto;
-  overflow-x:hidden;
-  border-left:1px solid #444;
-  padding-left:4px;
-  margin-left:4px;
+  max-width:100%;
+  overflow:auto;
 }
 .asset_gridwrap div.asset_grid {
   display:flex;
-  flex-direction:column;
+  flex-wrap:wrap;
   gap:4px;
   align-items:center;
   margin:2px;
@@ -1101,6 +1097,22 @@ div.asset_editor > * {
 }
 .asset_gridwrap div.asset_grid span {
   display:contents;
+}
+.pix_body .asset_gridwrap {
+  order:3;
+  flex:0 0 auto;
+  width:64px;
+  max-width:64px;
+  max-height:70vh;
+  overflow-y:auto;
+  overflow-x:hidden;
+  border-left:1px solid #444;
+  padding-left:4px;
+  margin-left:4px;
+}
+.pix_body .asset_gridwrap div.asset_grid {
+  flex-direction:column;
+  flex-wrap:nowrap;
 }
 .asset_grid_toggle {
   padding:0 6px;

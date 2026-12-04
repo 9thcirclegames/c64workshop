@@ -450,3 +450,17 @@ npm test: 1142 passing / 0 failing.
   child of .asset_editor, detached/re-attached by makeEditable() into pix_body
   as the right column (order:3, width 64px, max-height 70vh, scrollable,
   ▾/▸ collapse toggle). pix_body is nowrap so it never wraps below the fold.
+
+## Fix: canvas/accordion disappeared after moving gridwrap inside aeditor
+
+- Root cause: .asset_gridwrap was created INSIDE the (hidden) .asset_editor,
+  so before the first thumbnail click both thumbs and editor were invisible,
+  and on later clicks aeditor.children('.asset_gridwrap') no longer matched
+  (it had been moved into .pix_body), so aeditor.empty() wiped the accordion.
+- Fix: gridwrap is created in .asset_dual (visible pre-click); makeEditable
+  detaches CharmapEditor.thumbsEl (wherever it currently lives) and re-appends
+  it into .pix_body as the right-hand accordion. Verified with a jsdom smoke
+  test: pre-click thumbs visible, post-click pix_body = tools|canvascol|gridwrap,
+  editor canvas 24x21 backing / 384x336 CSS, accordion survives repeated clicks.
+- CSS: base .asset_gridwrap = compact wrapping strip; .pix_body .asset_gridwrap
+  = vertical scrollable accordion (width 64px, max-height 70vh, column flex).

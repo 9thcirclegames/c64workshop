@@ -1733,6 +1733,7 @@ export class CharmapEditor extends PixNode {
   fmt;
   chooser;
   editor: PixEditor;
+  thumbsEl: JQuery; // [c64lp] thumbnail accordion element, moved into the editor panel on open
 
   constructor(context: EditorContext, parentdiv: JQuery, fmt: PixelEditorImageFormat) {
     super();
@@ -1763,10 +1764,11 @@ export class CharmapEditor extends PixNode {
       return true;
     }
     var adual = newDiv(this.parentdiv.empty(), "asset_dual");
-    var aeditor = newDiv(adual, "asset_editor").hide(); // contains editor + thumbnail accordion, when selected
-    // [c64lp] thumbnail accordion lives INSIDE the gray editor panel (right of
-    // the canvas); makeEditable() detaches and re-attaches it on rebuild
-    var agrid = newDiv(aeditor, "asset_gridwrap");
+    var aeditor = newDiv(adual, "asset_editor").hide(); // contains editor, when selected
+    // [c64lp] thumbnail accordion: visible in adual before the editor opens;
+    // makeEditable() moves it INSIDE the gray editor panel (right of the canvas)
+    var agrid = newDiv(adual, "asset_gridwrap");
+    this.thumbsEl = agrid;
     // add image chooser grid
     var chooser = this.chooser = new ImageChooser();
     chooser.rgbimgs = this.rgbimgs;
@@ -2237,8 +2239,12 @@ class PixEditor extends Viewer {
         }
       });
 
-    // [c64lp] keep the thumbnail accordion (it lives inside aeditor) across rebuilds
-    const thumbs = aeditor.children('.asset_gridwrap').detach();
+    // [c64lp] move the thumbnail accordion into the gray editor panel (right of
+    // the canvas); detach() works wherever it currently lives (adual before the
+    // first open, pix_body on later rebuilds)
+    const thumbs = (this.left && (this.left as CharmapEditor).thumbsEl)
+      ? (this.left as CharmapEditor).thumbsEl.detach()
+      : aeditor.find('.asset_gridwrap').detach();
     aeditor.empty();
     this.aeditor = aeditor;
     // [c64lp] Photoshop-like layout: action bar on top, then tool strip on the
