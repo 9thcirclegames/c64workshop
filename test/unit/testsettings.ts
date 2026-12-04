@@ -42,8 +42,16 @@ function withDomAndStorage(fn: (win: any, doc: Document, storage: Map<string, st
   const prevWin = (globalThis as any).window;
   const prevStorage = (globalThis as any).localStorage;
   const prevMutationObserver = (globalThis as any).MutationObserver;
+  const prevResizeObserver = (globalThis as any).ResizeObserver;
+  const prevIntersectionObserver = (globalThis as any).IntersectionObserver;
   const prevRaf = (globalThis as any).requestAnimationFrame;
   const prevCaf = (globalThis as any).cancelAnimationFrame;
+  // CodeMirror's DOMObserver constructs these unguarded-ish and calls
+  // disconnect() on destroy; under mocha --parallel the worker may or may not
+  // have workerlib's full mock loaded, so install complete no-ops here.
+  class NoopObserver { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } }
+  (globalThis as any).ResizeObserver = NoopObserver;
+  (globalThis as any).IntersectionObserver = NoopObserver;
   const raf = dom.window.requestAnimationFrame || ((cb: any) => setTimeout(cb, 0));
   const caf = dom.window.cancelAnimationFrame || ((id: any) => clearTimeout(id));
   dom.window.requestAnimationFrame = raf;
@@ -61,6 +69,8 @@ function withDomAndStorage(fn: (win: any, doc: Document, storage: Map<string, st
     (globalThis as any).window = prevWin;
     (globalThis as any).localStorage = prevStorage;
     (globalThis as any).MutationObserver = prevMutationObserver;
+    (globalThis as any).ResizeObserver = prevResizeObserver;
+    (globalThis as any).IntersectionObserver = prevIntersectionObserver;
     (globalThis as any).requestAnimationFrame = prevRaf;
     (globalThis as any).cancelAnimationFrame = prevCaf;
     dom.window.close();
