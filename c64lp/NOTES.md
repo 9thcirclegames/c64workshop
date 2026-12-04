@@ -351,3 +351,31 @@ npm test: 1142 passing / 0 failing.
   columns untouched, committed as one history step) and Export PNG (native
   resolution, real palette colors, named image_NN.png per thumbnail).
   file-saver is lazy-required so Node tests importing pixeleditor don't crash.
+
+## Sprite editor rework: tool strip, dedup clipboard, off-canvas buffer, C64 extras
+
+- Layout (Photoshop-like): vertical icon-only tool strip on the left of the
+  canvas (`.pix_tools`), horizontal action bar on top with labeled groups of
+  icon+text buttons (`.pix_topbar`, new `Toolbar.addLabeled()`), palette below
+  the canvas (`.pix_canvascol`). Wrapped action-bar rows can no longer overlap
+  the canvas (children flex-shrink:0, topbar full width).
+- Icons: all pixel-editor toolbar icons mapped to lucide glyphs in icons.ts
+  (Slash/Square/Circle/Diamond/PaintBucket/Pipette/Scan/Scissors/Import/Upload,
+  RotateCw, FlipHorizontal2/Vertical2 for mirror H/V); rect-fill icon filled
+  via CSS. Mirror buttons are labeled H/V.
+- Clipboard dedup: single Clipboard group (Copy/Cut/Paste) that acts on the
+  selection if present, else on the whole image (copySmart/cutSmart/pasteSmart).
+- Off-canvas buffer: `translate()` now stores pixels pushed off the canvas in
+  the offscreen map keyed by off-canvas position, so shifting back restores
+  them (previously they were lost).
+- Thumbnail inventory capped (`.asset_gridwrap`: max-width 42%, max-height
+  65vh, scrollable) so it doesn't eat the canvas area.
+- C64 sprite group (only when fmt is 24x21 1bpp or 12x21 2bpp — same 64-byte
+  layout): Hi-res/Multicolor decode toggle (`CharmapEditor.setSpriteMode`
+  swaps Mapper.fmt + Palettizer.ncolors and rebuilds), Copy bytes / Insert at
+  cursor (`.byte` block into the owning source file via the node chain's
+  ProjectWindows — no ui.ts import, keeps Node tests safe), load-address field
+  computing the sprite pointer (addr>>6) with 64-alignment and 16K VIC-bank
+  crossing warnings + Copy ptr.
+- Import/Export PNG buttons explicitly labeled "PNG file" group, scoped vs.
+  the .spd import/export in the SpritePad file view (file explorer).

@@ -1756,7 +1756,7 @@ export class CharmapEditor extends PixNode {
       return true;
     }
     var adual = newDiv(this.parentdiv.empty(), "asset_dual"); // contains grid and editor
-    var agrid = newDiv(adual);
+    var agrid = newDiv(adual, "asset_gridwrap"); // [c64lp] compact scrollable inventory
     var aeditor = newDiv(adual, "asset_editor").hide(); // contains editor, when selected
     // add image chooser grid
     var chooser = this.chooser = new ImageChooser();
@@ -1828,6 +1828,38 @@ export class CharmapEditor extends PixNode {
     this.editor = im;
     return im;
   }
+
+  // [c64lp] C64 sprite mode (hi-res vs multicolor) for 24x21 sprite assets.
+  // Both decodings use the same 3 bytes/row layout, so switching mode only
+  // re-interprets the words, never changes the byte count.
+  spriteMode(): 'hires' | 'multicolor' | null {
+    return c64SpriteMode(this.fmt);
+  }
+
+  // [c64lp] re-decode the asset as the other sprite type and rebuild the editor
+  setSpriteMode(mode: 'hires' | 'multicolor') {
+    const palizer = this.left;
+    const mapper = palizer && palizer.left;
+    if (!(palizer instanceof Palettizer) || !(mapper instanceof Mapper)) return;
+    if (c64SpriteMode(mapper.fmt) == null) return;
+    const base = mapper.fmt;
+    mapper.fmt = mode === 'multicolor'
+      ? { ...base, w: 12, bpp: 2, aspect: 2 }
+      : { ...base, w: 24, bpp: 1, aspect: 1 };
+    palizer.ncolors = 1 << ((mapper.fmt.bpp || 1) * (mapper.fmt.np || 1));
+    this.fmt = mapper.fmt;
+    this.chooser = null; // force a full rebuild with the new dimensions
+    mapper.refreshRight();
+  }
+}
+
+// [c64lp] recognize a C64 sprite asset header and report its decode mode:
+// hi-res = 24x21 1bpp, multicolor = 12x21 2bpp (double-width pixels)
+export function c64SpriteMode(fmt: PixelEditorImageFormat): 'hires' | 'multicolor' | null {
+  if (!fmt || fmt.h !== 21) return null;
+  if (fmt.w === 24 && (fmt.bpp || 1) === 1) return 'hires';
+  if (fmt.w === 12 && fmt.bpp === 2) return 'multicolor';
+  return null;
 }
 
 export class MapEditor extends PixNode {
@@ -2009,6 +2041,7 @@ class PixEditor extends Viewer {
   palbtns: JQuery[];
   palbtnspan: JQuery;
   aeditor: JQuery;
+  canvascol: JQuery; // [c64lp] column holding canvas + palette (right of the tool strip)
   exportName: string; // [c64lp] base name for the PNG export button
   offscreen: Map<string, number> = new Map();
 
@@ -2153,9 +2186,15 @@ class PixEditor extends Viewer {
 
     aeditor.empty();
     this.aeditor = aeditor;
-    this.createToolbarButtons(aeditor[0]);
-    aeditor.append(this.canvas);
-    aeditor.append(this.createPaletteButtons());
+    // [c64lp] Photoshop-like layout: action bar on top, vertical tool strip on
+    // the left of the canvas, palette swatches below the canvas
+    const topbar = newDiv(aeditor, 'pix_topbar');
+    const body = newDiv(aeditor, 'pix_body');
+    const toolscol = newDiv(body, 'pix_tools');
+    this.canvascol = newDiv(body, 'pix_canvascol');
+    this.createToolbarButtons(toolscol[0], topbar[0]);
+    this.canvascol.append(this.canvas);
+    this.canvascol.append(this.createPaletteButtons());
     this.setPaletteColor(1);
   }
 
@@ -2213,7 +2252,7 @@ class PixEditor extends Viewer {
     this.curpalcol = -1;
     if (this.aeditor) {
       this.palbtnspan.remove();
-      this.aeditor.append(this.createPaletteButtons());
+      (this.canvascol || this.aeditor).append(this.createPaletteButtons());
     }
     this.setPaletteColor(1);
   }
@@ -2283,12 +2322,10 @@ class PixEditor extends Viewer {
     return span;
   }
 
-  createToolbarButtons(parent: HTMLElement) {
-    var toolbar = new Toolbar(parent, parent); // scope key bindings to the pixel editor
-    // [c64lp] paint tools (see painttools.ts), grouped under visible labels so the
-    // bar stays readable when it wraps onto multiple rows in a narrow window
-    toolbar.label('Tools');
-    const tools: [PaintTool, string, string][] = [
+  createToolbarButtons(toolsParent: HTMLElement, actionsParent: HTMLElement) {
+    // --- [c64lp] vertical tool strip, icon-only, one active tool (Photoshop-like) ---
+    var tools = new Toolbar(toolsParent, toolsParent); // scope key bindings to the pixel editor
+    const toolList: [PaintTool, string, string][] = [
       ['pencil', 'Pencil — drag to paint, click a same-color pixel to erase', 'glyphicon-pencil'],
       ['line', 'Line — drag from start to end', 'glyphicon-minus'],
       ['rect', 'Rectangle outline', 'glyphicon-unchecked'],
@@ -2299,42 +2336,136 @@ class PixEditor extends Viewer {
       ['eyedropper', 'Eyedropper — click a pixel to pick its color', 'glyphicon-eye-open'],
       ['select', 'Select — drag a rectangle, then copy/cut/paste it', 'glyphicon-screenshot'],
     ];
-    for (const [tool, tip, icon] of tools) {
-      const btn = toolbar.add(null, tip, icon, () => this.setTool(tool));
+    for (const [tool, tip, icon] of toolList) {
+      const btn = tools.add(null, tip, icon, () => this.setTool(tool));
       this.toolBtns[tool] = btn;
     }
     this.toolBtns['pencil'].addClass('active');
-    toolbar.newGroup();
-    // [c64lp] selection clipboard (region copy/cut/paste)
-    toolbar.label('Select');
-    toolbar.add(null, 'Copy selection', 'glyphicon-copy', this.copySelection.bind(this));
-    toolbar.add(null, 'Cut selection', 'glyphicon-scissors', this.cutSelection.bind(this));
-    toolbar.add(null, 'Paste selection', 'glyphicon-paste', this.pasteSelection.bind(this));
-    toolbar.newGroup();
-    // [c64lp] asset history buttons (mod+z / mod+shift+z also work globally)
-    toolbar.label('History');
+
+    // --- [c64lp] horizontal action bar: labeled groups with icon+text buttons ---
+    var bar = new Toolbar(actionsParent, actionsParent);
+    // one clipboard group instead of duplicated copy/paste commands:
+    // Copy/Paste act on the selection if there is one, else on the whole image
+    bar.label('Clipboard');
+    bar.addLabeled(null, 'Copy', 'glyphicon-copy', 'Copy the selection, or the whole image if nothing is selected', () => this.copySmart());
+    bar.addLabeled(null, 'Cut', 'glyphicon-scissors', 'Cut the selection (fills it with the background color)', () => this.cutSmart());
+    bar.addLabeled(null, 'Paste', 'glyphicon-paste', 'Paste the copied selection, or the copied image', () => this.pasteSmart());
+    bar.newGroup();
+    bar.label('History');
     const ctx: EditorContext | null = (this.left as any)?.context ?? null;
-    if (ctx && ctx.undo) toolbar.add('mod+z', 'Undo', 'glyphicon-arrow-left', () => ctx.undo!());
-    if (ctx && ctx.redo) toolbar.add('mod+shift+z', 'Redo', 'glyphicon-arrow-right', () => ctx.redo!());
-    toolbar.newGroup();
-    toolbar.label('Transform');
-    toolbar.add('ctrl+shift+h', 'Flip X', 'glyphicon-resize-horizontal', this.flipX.bind(this));
-    toolbar.add('ctrl+shift+v', 'Flip Y', 'glyphicon-resize-vertical', this.flipY.bind(this));
-    toolbar.add('ctrl+shift+9', 'Rotate', 'glyphicon-repeat', this.rotate90.bind(this));
-    toolbar.add('ctrl+shift+left', 'Move Left', 'glyphicon-arrow-left', this.translate.bind(this, 1, 0));
-    toolbar.add('ctrl+shift+right', 'Move Right', 'glyphicon-arrow-right', this.translate.bind(this, -1, 0));
-    toolbar.add('ctrl+shift+up', 'Move Up', 'glyphicon-arrow-up', this.translate.bind(this, 0, 1));
-    toolbar.add('ctrl+shift+down', 'Move Down', 'glyphicon-arrow-down', this.translate.bind(this, 0, -1));
-    toolbar.newGroup();
-    toolbar.label('Image');
-    toolbar.add(null, 'Copy Image', 'glyphicon-copy', this.copyImage.bind(this));
-    toolbar.add(null, 'Paste Image', 'glyphicon-paste', this.pasteImage.bind(this));
-    toolbar.newGroup();
-    // [c64lp] file import/export as toolbar buttons, not only via file menus
-    toolbar.label('File');
-    toolbar.add(null, 'Import image from file (PNG)… — scaled to fit, colors snapped to the palette', 'glyphicon-import', () => this.importImageFile());
-    toolbar.add(null, 'Export image as PNG (native resolution)', 'glyphicon-export', () => this.exportPng());
+    if (ctx && ctx.undo) bar.addLabeled('mod+z', 'Undo', 'glyphicon-arrow-left', 'Undo last edit', () => ctx.undo!());
+    if (ctx && ctx.redo) bar.addLabeled('mod+shift+z', 'Redo', 'glyphicon-arrow-right', 'Redo edit', () => ctx.redo!());
+    bar.newGroup();
+    bar.label('Mirror');
+    bar.addLabeled('ctrl+shift+h', 'H', 'glyphicon-resize-horizontal', 'Mirror horizontally (flip X)', this.flipX.bind(this));
+    bar.addLabeled('ctrl+shift+v', 'V', 'glyphicon-resize-vertical', 'Mirror vertically (flip Y)', this.flipY.bind(this));
+    bar.newGroup();
+    bar.label('Rotate / Move');
+    bar.addLabeled('ctrl+shift+9', 'Rotate', 'glyphicon-repeat', 'Rotate 90°', this.rotate90.bind(this));
+    bar.addLabeled('ctrl+shift+left', 'Left', 'glyphicon-arrow-left', 'Shift image left (off-canvas pixels are kept and restored)', this.translate.bind(this, 1, 0));
+    bar.addLabeled('ctrl+shift+right', 'Right', 'glyphicon-arrow-right', 'Shift image right (off-canvas pixels are kept and restored)', this.translate.bind(this, -1, 0));
+    bar.addLabeled('ctrl+shift+up', 'Up', 'glyphicon-arrow-up', 'Shift image up (off-canvas pixels are kept and restored)', this.translate.bind(this, 0, 1));
+    bar.addLabeled('ctrl+shift+down', 'Down', 'glyphicon-arrow-down', 'Shift image down (off-canvas pixels are kept and restored)', this.translate.bind(this, 0, -1));
+    bar.newGroup();
+    // [c64lp] image file import/export as toolbar buttons (PNG), clearly scoped
+    // vs. the .spd import/export that lives in the SpritePad file view
+    bar.label('PNG file');
+    bar.addLabeled(null, 'Import PNG…', 'glyphicon-import', 'Import an image file: scaled to fit, colors snapped to the palette', () => this.importImageFile());
+    bar.addLabeled(null, 'Export PNG', 'glyphicon-export', 'Download the current image as a PNG at native resolution', () => this.exportPng());
+    // [c64lp] C64 sprite extras: decode mode, bytes-to-code, load address/pointer
+    const cm = (this.left instanceof CharmapEditor) ? this.left : null;
+    const mode = cm ? cm.spriteMode() : null;
+    if (cm && mode) {
+      bar.newGroup();
+      bar.label('C64 sprite');
+      const bH = bar.addLabeled(null, 'Hi-res', 'glyphicon-record', 'Decode this sprite as hi-res (24×21, 1bpp)', () => cm.setSpriteMode('hires'));
+      const bM = bar.addLabeled(null, 'Multicolor', 'glyphicon-stop', 'Decode this sprite as multicolor (12×21 double-width pixels, 2bpp)', () => cm.setSpriteMode('multicolor'));
+      if (bH) bH.toggleClass('active', mode === 'hires');
+      if (bM) bM.toggleClass('active', mode === 'multicolor');
+      bar.addLabeled(null, 'Copy bytes', 'glyphicon-copy', 'Copy the 64 sprite bytes as a .byte assembler block', () => this.copyTextToClipboard(this.spriteBytesAsm()));
+      bar.addLabeled(null, 'Insert at cursor', 'glyphicon-paste', 'Insert the .byte block into the source file at the cursor', () => this.insertSpriteBytesIntoSource());
+      bar.newGroup();
+      bar.label('Load addr');
+      const addr = $(document.createElement('input')).addClass('pix_addr').attr({ size: 6, placeholder: '$2000', title: 'Load address of the sprite data (hex)' }).appendTo(bar.grp).show();
+      const ptrlab = $(document.createElement('span')).addClass('btn_label pix_ptr').appendTo(bar.grp).show();
+      const updatePtr = () => {
+        const a = parseInt(String(addr.val()).replace(/^\$/, ''), 16);
+        if (isNaN(a) || a < 0 || a > 0xffff) { ptrlab.text(''); return; }
+        const okAlign = (a % 64) === 0;
+        const okBank = (a & 0xc000) === ((a + 63) & 0xc000); // must not cross a 16K VIC bank
+        ptrlab.text('ptr $' + hex(a >> 6, 2) + (!okAlign ? ' — not 64-aligned!' : !okBank ? ' — crosses VIC bank!' : ''));
+        ptrlab.toggleClass('pix_warn', !okAlign || !okBank);
+      };
+      addr.on('input change', updatePtr);
+      bar.addLabeled(null, 'Copy ptr', 'glyphicon-copy', 'Copy the sprite pointer value (load address / 64) as a byte', () => {
+        const a = parseInt(String(addr.val()).replace(/^\$/, ''), 16);
+        if (!isNaN(a) && a >= 0 && a <= 0xffff) this.copyTextToClipboard('$' + hex(a >> 6, 2));
+      });
+    }
     // TODO: destroy toolbar?
+  }
+
+  // [c64lp] smart clipboard: selection if there is one, whole image otherwise
+  copySmart() {
+    if (this.selection) this.copySelection(); else this.copyImage();
+  }
+  cutSmart() {
+    if (this.selection) this.cutSelection();
+  }
+  pasteSmart() {
+    if (this.regionClip) this.pasteSelection(); else this.pasteImage();
+  }
+
+  copyTextToClipboard(text: string) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).catch(() => { prompt('Copy manually:', text); });
+    } else {
+      prompt('Copy manually:', text);
+    }
+  }
+
+  // [c64lp] the 64 bytes of the current sprite (63 data + 1 pad), from the pixels
+  spriteBytes(): number[] {
+    const fmt = (this.left instanceof CharmapEditor) ? this.left.fmt : null;
+    if (!fmt) return [];
+    const { pixels, width } = this.getStrippedPixels();
+    const img = new Uint8Array(pixels.length);
+    for (let i = 0; i < pixels.length; i++) {
+      let idx = 0;
+      for (let p = 0; p < this.palette.length; p++) {
+        if (this.palette[p] === pixels[i]) { idx = p; break; }
+      }
+      img[i] = idx;
+    }
+    const words = convertImagesToWords([img], { ...fmt, w: width }).slice(0, 63);
+    while (words.length < 64) words.push(0);
+    return words.slice(0, 64);
+  }
+
+  spriteBytesAsm(): string {
+    const b = this.spriteBytes();
+    const lines: string[] = [];
+    for (let i = 0; i < b.length; i += 8)
+      lines.push('.byte ' + b.slice(i, i + 8).map((x) => '$' + hex(x, 2)).join(','));
+    return lines.join('\n');
+  }
+
+  // [c64lp] insert the .byte block into the owning source file at the cursor
+  insertSpriteBytesIntoSource() {
+    let node: any = this.left;
+    while (node && !node.fileid) node = node.left;
+    const fileid: string | undefined = node && node.fileid;
+    const proj: ProjectWindows | undefined = node && node.project;
+    if (!fileid || !proj) return;
+    const text = this.spriteBytesAsm() + '\n';
+    if (proj.activeid !== fileid) proj.createOrShow(fileid);
+    const wnd: any = proj.id2window[fileid];
+    const ed = wnd && wnd.editor;
+    if (ed && ed.dispatch && ed.state) {
+      const pos = ed.state.selection.main.head;
+      ed.dispatch({ changes: { from: pos, insert: text }, selection: { anchor: pos + text.length } });
+      ed.focus();
+    }
   }
 
   // [c64lp] download the current image as a PNG at native resolution, using the
@@ -2506,9 +2637,33 @@ class PixEditor extends Viewer {
     });
   }
   translate(dx: number, dy: number) {
-    this.remapPixels((x, y) => {
-      return this.getPixel(x + dx, y + dy);
-    });
+    // dest(x,y) = src(x+dx, y+dy). Pixels pushed off-canvas are kept in the
+    // offscreen buffer (keyed by their off-canvas position), so shifting back
+    // brings them back into the grid instead of losing them.
+    const w = this.width, h = this.height;
+    const old = this.rgbdata.slice();
+    const next = new Uint32Array(w * h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (this.isArtPixel(x)) { next[y * w + x] = old[y * w + x]; continue; }
+        const sx = x + dx, sy = y + dy;
+        if (sx >= 0 && sx < w && sy >= 0 && sy < h) {
+          next[y * w + x] = old[sy * w + sx];
+        } else {
+          const o = this.offscreen[sx + ',' + sy];
+          next[y * w + x] = (o !== undefined) ? o : this.palette[0];
+        }
+      }
+    }
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (this.isArtPixel(x)) continue;
+        const nx = x - dx, ny = y - dy;
+        if (!(nx >= 0 && nx < w && ny >= 0 && ny < h)) this.offscreen[nx + ',' + ny] = old[y * w + x];
+      }
+    }
+    this.rgbdata.set(next);
+    this.commit();
   }
 
 }

@@ -1011,15 +1011,69 @@ div.asset_editor {
   max-width:100%;
   min-width:0;
 }
-/* [c64lp] children keep their full height and the toolbar spans the full
-   width, so when the bar wraps onto extra rows in a narrow window its buttons
+/* [c64lp] children keep their full height and the top bar spans the full
+   width, so when it wraps onto extra rows in a narrow window its buttons
    can never be squeezed or painted over the drawing canvas below */
 div.asset_editor > * {
   flex-shrink:0;
 }
-div.asset_editor > .btn_toolbar {
-  align-self:stretch;
+/* [c64lp] Photoshop-like pixel editor layout: action bar on top, vertical
+   tool strip on the left of the canvas, palette below the canvas */
+.pix_topbar {
   width:100%;
+}
+.pix_topbar .btn_toolbar {
+  width:100%;
+}
+.pix_body {
+  display:flex;
+  align-items:flex-start;
+  gap:8px;
+  max-width:100%;
+  min-width:0;
+}
+.pix_tools .btn_toolbar {
+  flex-direction:column;
+  align-items:stretch;
+  width:auto;
+}
+.pix_tools .btn_group {
+  flex-direction:column;
+  align-items:stretch;
+  margin-left:0;
+}
+.pix_tools .btn {
+  width:100%;
+}
+.pix_canvascol {
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  min-width:0;
+  max-width:100%;
+}
+.btn_text {
+  margin-left:4px;
+  font-size:0.85em;
+}
+.glyphicon-stop .ui-icon {
+  fill:currentColor; /* filled-rectangle tool icon */
+}
+.pix_addr {
+  width:5em;
+  margin:0 4px;
+}
+.pix_ptr.pix_warn {
+  color:#ff6666;
+}
+/* [c64lp] compact, scrollable sprite/tile inventory so it doesn't eat the
+   area next to the drawing canvas */
+.asset_gridwrap {
+  flex:0 1 auto;
+  min-width:0;
+  max-width:42%;
+  max-height:65vh;
+  overflow:auto;
 }
 div.asset_toolbar {
   padding:8px;

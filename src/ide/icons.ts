@@ -1,11 +1,11 @@
 import {
   Activity, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpFromLine,
-  Binary, BookOpen, ChevronDown, ChevronRight, ChevronUp, CircleDot, CircleHelp, CirclePlay,
-  CircleX, ClipboardPaste, Clock3, Columns2, Copy, Cpu, Disc, Download, Eye, FastForward,
+  Binary, BookOpen, ChevronDown, ChevronRight, ChevronUp, Circle, CircleHelp, CirclePlay,
+  CircleX, ClipboardPaste, Clock3, Columns2, Copy, Cpu, Diamond, Disc, Download, Eye, FastForward,
   FileCode2, FilePlus2, FileText, Filter, FlipHorizontal2, FlipVertical2, Folder, FolderOpen,
-  FolderPlus, GitBranch, HardDrive, Hash, Layers, ListTree, LocateFixed, Menu, Monitor, OctagonPause, Package,
-  Palette, Pause, Pencil, Play, Rewind, RotateCcw, Search, Settings2, ShieldCheck, SkipBack, SkipForward,
-  Terminal, Trash2, TriangleAlert, Upload, Volume2, VolumeX, createElement,
+  FolderPlus, GitBranch, HardDrive, Hash, Import, Layers, ListTree, LocateFixed, Menu, Monitor, OctagonPause, Package,
+  PaintBucket, Palette, Pause, Pencil, Pipette, Play, Rewind, RotateCcw, RotateCw, Scan, Scissors, Search, Settings2, ShieldCheck, SkipBack, SkipForward,
+  Slash, Square, Terminal, Trash2, TriangleAlert, Upload, Volume2, VolumeX, createElement,
 } from 'lucide';
 
 // Keep the existing glyph class names as compatibility hooks for state changes.
@@ -17,7 +17,19 @@ const glyphs = {
   'glyphicon-download-alt': Download,
   'glyphicon-book': BookOpen,
   'glyphicon-refresh': RotateCcw,
-  'glyphicon-repeat': RotateCcw,
+  'glyphicon-repeat': RotateCw,
+  // [c64lp] pixel-editor tool/action icons
+  'glyphicon-minus': Slash,
+  'glyphicon-unchecked': Square,
+  'glyphicon-stop': Square, // filled via CSS (.glyphicon-stop .ui-icon { fill })
+  'glyphicon-record': Circle,
+  'glyphicon-star': Diamond,
+  'glyphicon-tint': PaintBucket,
+  'glyphicon-eye-open': Pipette,
+  'glyphicon-screenshot': Scan,
+  'glyphicon-scissors': Scissors,
+  'glyphicon-import': Import,
+  'glyphicon-export': Upload,
   'glyphicon-pause': Pause,
   'glyphicon-play': Play,
   'glyphicon-play-circle': CirclePlay,
@@ -33,7 +45,6 @@ const glyphs = {
   'glyphicon-search': Search,
   'glyphicon-time': Clock3,
   'glyphicon-fire': Activity,
-  'glyphicon-record': CircleDot,
   'glyphicon-volume-up': Volume2,
   'glyphicon-volume-off': VolumeX,
   'glyphicon-resize-horizontal': FlipHorizontal2,

@@ -79,6 +79,12 @@ export class Toolbar {
       this.grp.append(el).show();
       return el;
     }
+    // button with a visible text caption next to the icon (clearer than icon-only)
+    addLabeled(key: string, text: string, icon: string, alttext: string, fn: (e, combo) => void) {
+      const btn = this.add(key, alttext, icon, fn);
+      if (btn && text) btn.append($(document.createElement("span")).addClass("btn_text").text(text));
+      return btn;
+    }
     add(key:string, alttext:string, icon:string, fn:(e,combo) => void, disabledReason?:string) {
       var btn = null;
       const isDisabled = Boolean(disabledReason) || !fn;
