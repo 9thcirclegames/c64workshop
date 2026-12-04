@@ -889,10 +889,10 @@ function setupToolsBar() {
   const UNSUPPORTED_PROBE_HINT =
     'Requires cycle-level hardware probes; switch to Commodore 64 (Chips) in the PLATFORMS menu.';
 
-  const makeGroup = (cls: string) => {
+  const makeGroup = (cls: string, parent?: HTMLElement) => {
     const grp = document.createElement('div');
     grp.className = `btn_group tools-group ${cls}`;
-    host.appendChild(grp);
+    (parent || host).appendChild(grp);
     return grp;
   };
 
@@ -1152,10 +1152,12 @@ function setupToolsBar() {
   dropdown.append(toggle, menu);
   debugGrp.appendChild(dropdown); // Sonde dropdown inside the debug block
 
-  // 4. Search block: only the magnifier, immediately left of the right-pane
-  //    block (tools-group-util keeps margin-left:auto, so this lands right
-  //    before it on the far right)
-  const searchGrp = makeGroup('tools-group-search');
+  // 4+5. Right-side wrapper: search block (only the magnifier) immediately
+  //    left of the right-pane block, both pushed to the far right together
+  const rightWrap = document.createElement('div');
+  rightWrap.className = 'tools-right';
+  host.appendChild(rightWrap);
+  const searchGrp = makeGroup('tools-group-search', rightWrap);
   const searchBtn = document.createElement('button');
   searchBtn.type = 'button';
   searchBtn.id = 'dbg_search';
@@ -1167,7 +1169,7 @@ function setupToolsBar() {
   searchGrp.appendChild(searchBtn);
 
   // 5. Right Pane Toggles (C64 Screen / C64 Reference / Wiki & Docs) — far right
-  const utilGrp = makeGroup('tools-group-util');
+  const utilGrp = makeGroup('tools-group-util', rightWrap);
   const addRightPaneToggleBtn = (
     id: string,
     mode: RightPaneMode,

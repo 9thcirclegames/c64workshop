@@ -90,6 +90,14 @@ body {
   flex: 1 1 0;
   min-width: 0;
 }
+.tools-bar .tools-right {
+  margin-left: auto; /* [c64lp] search + right-pane blocks pinned to the far right */
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tools-bar .tools-right .tools-group-util { margin-left: 0; }
 .tools-bar .tools-group-util { margin-left: auto; }
 /* [c64lp] IDE sub-toolbar select (indent width) */
 .tools-bar .tool-select {
