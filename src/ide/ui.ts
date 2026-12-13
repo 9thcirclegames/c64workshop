@@ -752,6 +752,11 @@ function syncNavigationState() {
   if (!toolsBar) return;
 
   const isFileOrHeader = !activeId.startsWith('#') || activeId.startsWith('#headerview/');
+  // [c64lp] the secondary toolbar is contextual: it only exists for the source
+  // editor content (line numbers / asm-cycles gutter / indentation), never for
+  // sonde, sprite editor, disasm or other tool views
+  const ideSubheader = document.getElementById('ide_subheader');
+  if (ideSubheader) ideSubheader.hidden = !isFileOrHeader;
   toolsBar.querySelectorAll<HTMLButtonElement>('button[data-tool-id]').forEach((btn) => {
     const toolId = btn.dataset.toolId;
     let active = false;

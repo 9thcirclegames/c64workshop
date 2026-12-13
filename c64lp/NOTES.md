@@ -529,3 +529,6 @@ npm test: 1142 passing / 0 failing.
   (editors | debug+Sonde | lente cerca | right-pane emu/pannelli). SECONDARIA
   (#ide_tools_bar dentro #workspace sopra #workspace_main) = solo comandi interni
   all'editor: numeri di riga, gutter asm/cicli, indentazione (tab size + tabs/spaces).
+- La toolbar secondaria (#ide_subheader/#ide_tools_bar) è contestuale: visibile
+  solo quando il contenuto attivo è l'editor sorgente (isFileOrHeader in
+  syncNavigationState); nascosta per sonde, sprite editor, disasm e altre viste.
