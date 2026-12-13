@@ -1838,6 +1838,10 @@ export class CharmapEditor extends PixNode {
         palizer.refreshRight();
       });
     }
+    // [c64lp] updateRight rebuilt the secondary-toolbar holder (pixTopbar): if
+    // this editor is the active view, ask for a slot refill
+    if (typeof window !== 'undefined')
+      window.dispatchEvent(new CustomEvent('c64lp:panel-toolbar-dirty'));
     return true;
   }
 

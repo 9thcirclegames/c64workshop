@@ -553,3 +553,8 @@ npm test: 1142 passing / 0 failing.
   I pannelli sonde implementano PanelToolbarProvider (buildPanelToolbar con
   listener diretti + sync stati in render; titolo = label, chip piattaforma,
   azioni pertinenti tipo toggle overlay).
+- Fix toolbar sprite editor sparita: cureditnode è ridotto al nodo leftmost
+  (Mapper) in setCurrentEditor, quindi buildPanelToolbar ora risale la catena
+  .right fino al nodo editor (CharmapEditor) che possiede l'holder pixTopbar;
+  updateRight, che ricrea l'holder a ogni rebuild del pannello, emette
+  c64lp:panel-toolbar-dirty per far rifare lo refill dello slot.

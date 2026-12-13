@@ -166,8 +166,12 @@ export class AssetEditorView implements ProjectView, pixed.EditorContext, PanelT
     return 'Sprite';
   }
   buildPanelToolbar(host: HTMLElement) {
-    const node: any = this.cureditnode;
-    const holder = node && node.pixTopbar ? (node.pixTopbar[0] as HTMLElement) : null;
+    // cureditnode is reduced to the leftmost node of the chain (the Mapper);
+    // the holder lives on the editor-level node (the CharmapEditor) up the
+    // .right chain — walk it to find the pixTopbar holder
+    let node: any = this.cureditnode;
+    while (node && !node.pixTopbar) node = node.right;
+    const holder = node ? (node.pixTopbar[0] as HTMLElement) : null;
     if (holder) host.appendChild(holder);
   }
 
