@@ -52,6 +52,9 @@ body {
   background: var(--ide-panel);
   border-bottom: 1px solid var(--ide-border);
 }
+#controls_top .workspace-subheader { /* primary toolbar: view-switching buttons */
+  border-top: 1px solid var(--ide-border);
+}
 .ide-brand {
   display: inline-flex;
   align-items: center;

@@ -148,6 +148,12 @@ body {
     </ul>
   </span>
   </div><!-- workspace-header -->
+
+  <!-- PRIMARY toolbar: view switching (editors | debug | search | right pane) -->
+  <div class="workspace-subheader" aria-label="Views and tools">
+   <span class="subheader-label">Views</span>
+   <div id="tools_bar" class="tools-bar" role="toolbar" aria-label="View switching and analysis tools"></div>
+  </div><!-- workspace-subheader -->
  </div><!-- controls_dynamic -->
 </div><!-- controls_top -->
 
@@ -183,11 +189,11 @@ body {
     <div id="explorerTree" class="explorer-container"></div>
   </div>
   <div id="workspace">
-    <!-- [c64lp] secondary toolbar bar inside the workspace body (like the sprite editor's internal toolbar) -->
-    <div class="workspace-subheader" aria-label="IDE tools">
-     <span class="subheader-label">Tools</span>
-     <div id="tools_bar" class="tools-bar" role="toolbar" aria-label="Analysis and editing tools"></div>
-    </div><!-- workspace-subheader -->
+    <!-- [c64lp] SECONDARY toolbar: only commands internal to the editor body (line numbers, asm/cycles gutter, indentation) -->
+    <div class="workspace-subheader ide-subheader" aria-label="Editor tools">
+     <span class="subheader-label">Editor</span>
+     <div id="ide_tools_bar" class="tools-bar" role="toolbar" aria-label="Editor and source text tools"></div>
+    </div><!-- ide-subheader -->
     <div id="workspace_main"></div>
     <div id="workspace_bottom"></div>
   </div>

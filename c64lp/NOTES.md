@@ -525,3 +525,7 @@ npm test: 1142 passing / 0 failing.
   la stessa mappa target make -> action; .vscode/tasks.json (tracciato via !.vscode/tasks.json
   in .gitignore) + task "🚀 up" con runOn:folderOpen in c64workshop.code-workspace per
   avviare lo stack all'apertura del workspace.
+- Split toolbar: PRIMARIA (#tools_bar nello header #controls_top) = cambio vista
+  (editors | debug+Sonde | lente cerca | right-pane emu/pannelli). SECONDARIA
+  (#ide_tools_bar dentro #workspace sopra #workspace_main) = solo comandi interni
+  all'editor: numeri di riga, gutter asm/cicli, indentazione (tab size + tabs/spaces).

@@ -883,6 +883,10 @@ function setupToolsBar() {
   const host = document.getElementById('tools_bar');
   if (!host) return;
   host.replaceChildren();
+  // [c64lp] secondary bar inside the workspace body: only editor-internal commands
+  // (line numbers, asm/cycles gutter, indentation) live in #ide_tools_bar
+  const ideHost = document.getElementById('ide_tools_bar');
+  ideHost?.replaceChildren();
 
   const UNSUPPORTED_DEBUG_HINT =
     'Requires cycle-stepped debugging; switch to Commodore 64 (Chips) in the PLATFORMS menu.';
@@ -935,9 +939,9 @@ function setupToolsBar() {
 
   const initialSettings = loadSettings();
 
-  // 2. IDE sub-toolbar: controls of the editor itself (line numbers column,
-  //    disassembly/cycles gutter, indentation) — typical low-level asm/C IDE
-  const ideGrp = makeGroup('tools-group-ide');
+  // 2. IDE sub-toolbar (secondary bar inside the workspace body): controls of the
+  //    editor itself (line numbers column, disassembly/cycles gutter, indentation)
+  const ideGrp = makeGroup('tools-group-ide', ideHost ?? undefined);
 
   const lineNumsBtn = document.createElement('button');
   lineNumsBtn.type = 'button';
