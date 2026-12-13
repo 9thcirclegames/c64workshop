@@ -77,4 +77,7 @@ export const en: Record<string, string> = {
   'cap.probe.off': 'this emulator exposes no bus trace: event logs are unavailable',
   'cap.raster.off': 'this emulator exposes no raster position: overlays are unavailable',
   'cap.state.off': 'this emulator exposes no internal debug state',
+  'panel.action.overlay': 'Emulator overlay',
+  'panel.action.overlay.hint': 'Show the raster line and the sprite boxes over the emulator screen',
+
 };

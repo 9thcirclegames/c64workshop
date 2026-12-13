@@ -532,3 +532,12 @@ npm test: 1142 passing / 0 failing.
 - La toolbar secondaria (#ide_subheader/#ide_tools_bar) è contestuale: visibile
   solo quando il contenuto attivo è l'editor sorgente (isFileOrHeader in
   syncNavigationState); nascosta per sonde, sprite editor, disasm e altre viste.
+- Coerenza visiva: UNA presentazione condivisa (.panel-subheader in theme.css) per
+  le toolbar secondarie interne di TUTTI i pannelli: barra scura 39px, label
+  uppercase, stessi pulsanti/pill/stati attivi. Ide bar (#ide_subheader), sprite
+  editor (pix_topbar, flush in cima al pannello grigio, label "Sprite") e teste dei
+  pannelli sonde (c64lp-head, flush in cima alla colonna, titolo come label + chip
+  piattaforma + azioni pertinenti via hook toolbarActions/onToolbarAction con event
+  delegation). Raster e Sprites espongono il toggle overlay (i18n panel.action.overlay),
+  sincronizzato con platform.c64lpOverlayOn e col pulsante #c64lp_overlay_toggle
+  (callback C64PanelContext.overlayToggle).

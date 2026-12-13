@@ -200,6 +200,17 @@ function getC64Ctx(): C64PanelContext {
       }
     );
     c64lpCtx.overlayOn = !!(platform as any).c64lpOverlayOn;
+    // [c64lp] sonde panels flip the overlay from their standard toolbar; this
+    // callback keeps the platform flag (the per-frame draw gate) and the
+    // top-toolbar toggle button in sync
+    const panelCtx = c64lpCtx;
+    panelCtx.overlayToggle = () => {
+      const p: any = platform;
+      p.c64lpOverlayOn = !p.c64lpOverlayOn;
+      panelCtx.overlayOn = !!p.c64lpOverlayOn;
+      const btn = document.getElementById('c64lp_overlay_toggle');
+      if (btn) btn.setAttribute('aria-pressed', p.c64lpOverlayOn ? 'true' : 'false');
+    };
     (window as any).__c64lpCtx = c64lpCtx;
   }
   return c64lpCtx;

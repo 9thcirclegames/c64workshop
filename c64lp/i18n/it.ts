@@ -76,4 +76,6 @@ export const it: Record<string, string> = {
   'cap.probe.off': 'questo emulatore non espone la traccia del bus: i registri eventi non sono disponibili',
   'cap.raster.off': 'questo emulatore non espone la posizione raster: le sovrapposizioni non sono disponibili',
   'cap.state.off': 'questo emulatore non espone lo stato interno di debug',
+  'panel.action.overlay': 'Overlay sull' + "'" + 'emulatore',
+  'panel.action.overlay.hint': 'Mostra la riga di raster e i riquadri degli sprite sullo schermo dell' + "'" + 'emulatore',
 };

@@ -68,6 +68,10 @@ export class C64PanelContext {
   readonly provider: C64StateProvider;
   readonly probe: C64ProbeLog;
   overlayOn = false; // toggled from the top toolbar (// [c64lp] uitoolbar button)
+  /** [c64lp] flips the emulator-frame overlay from a panel toolbar; set by the
+   *  IDE so the platform flag (the per-frame draw gate) and the top-toolbar
+   *  toggle button stay in sync */
+  overlayToggle?: () => void;
   private probeRefs = 0;
 
   constructor(readonly host: C64CoreHost, readonly hooks: C64ViewHooks) {
@@ -111,6 +115,30 @@ export class C64PanelContext {
 }
 
 /** Base class: rAF refresh loop + probe attach only while visible. */
+
+/** [c64lp] one pertinent command of a panel's standard secondary toolbar */
+export interface PanelToolbarAction {
+  action: string;
+  label: string;
+  title?: string;
+  pressed?: boolean;
+}
+
+/** [c64lp] emulator-overlay toggle shared by the raster and sprites panels */
+function overlayToolbarActions(ctx: C64PanelContext): PanelToolbarAction[] {
+  return [{
+    action: 'overlay',
+    label: t('panel.action.overlay'),
+    title: t('panel.action.overlay.hint'),
+    pressed: ctx.overlayOn,
+  }];
+}
+function runOverlayToolbarAction(ctx: C64PanelContext, action: string): void {
+  if (action !== 'overlay') return;
+  if (ctx.overlayToggle) ctx.overlayToggle();
+  else ctx.overlayOn = !ctx.overlayOn;
+}
+
 export abstract class C64PanelViewBase implements ProjectView {
   protected root: HTMLElement | null = null;
   private visible = false;
@@ -138,6 +166,10 @@ export abstract class C64PanelViewBase implements ProjectView {
       if (addr) { e.preventDefault(); this.ctx.hooks.openMemory(parseInt(addr.dataset.c64addr!, 10)); return; }
       const pc = t.closest('[data-c64pc]') as HTMLElement | null;
       if (pc) { e.preventDefault(); this.ctx.hooks.openPC(parseInt(pc.dataset.c64pc!, 10)); return; }
+      // [c64lp] toolbar actions are delegated too: the ~8/s re-render replaces
+      // nodes, so a click must not depend on a per-node listener
+      const act = t.closest('[data-c64action]') as HTMLElement | null;
+      if (act) { e.preventDefault(); this.onToolbarAction(act.dataset.c64action!); return; }
     });
     this.render(this.ctx.provider.snapshot());
     this.startLoop();
@@ -180,12 +212,29 @@ export abstract class C64PanelViewBase implements ProjectView {
 
   tick(): void { }
 
+  /** [c64lp] pertinent commands of this panel, shown in its standard toolbar */
+  protected toolbarActions(): PanelToolbarAction[] { return []; }
+  protected onToolbarAction(_action: string): void { }
+
   private render(snap: C64Snapshot): void {
     if (!this.root) return;
     const cap = this.ctx.provider.capabilities;
     this.root.replaceChildren();
-    const head = el('div', 'c64lp-head');
-    head.appendChild(el('span', 'c64lp-title', this.sectionTitle() + ' — ' + cap.platform));
+    // [c64lp] every panel opens with the SAME standard secondary toolbar as
+    // the IDE editor bar and the sprite editor pix_topbar: localized title as
+    // the label, platform as a muted chip, then this panel's actions
+    const head = el('div', 'c64lp-head panel-subheader');
+    head.appendChild(el('span', 'subheader-label', this.sectionTitle()));
+    head.appendChild(el('span', 'c64lp-plat', cap.platform));
+    for (const a of this.toolbarActions()) {
+      const b = el('button', 'c64lp-btn', a.label) as HTMLButtonElement;
+      b.type = 'button';
+      b.dataset.c64action = a.action;
+      if (a.title) b.title = a.title;
+      b.setAttribute('aria-pressed', a.pressed ? 'true' : 'false');
+      if (a.pressed) b.classList.add('is-active');
+      head.appendChild(b);
+    }
     this.root.appendChild(head);
     if (!cap.rewind) head.appendChild(el('div', 'c64lp-capwarn', t('cap.rewind.off')));
     if (!cap.probe) head.appendChild(el('div', 'c64lp-capwarn', t('cap.probe.off')));
@@ -248,6 +297,11 @@ export class C64MemoryPanel extends C64PanelViewBase {
 export class C64RasterPanel extends C64PanelViewBase {
   protected needsProbe = true;
   protected sectionTitle() { return t('panel.raster.title'); }
+  protected toolbarActions() { return overlayToolbarActions(this.ctx); }
+  protected onToolbarAction(action: string) {
+    runOverlayToolbarAction(this.ctx, action);
+    this.refresh(true);
+  }
   protected renderSection(snap: C64Snapshot): HTMLElement {
     const s = this.section(t('panel.raster.title'), 'hint.raster');
     const model = rasterModel(snap, this.ctx.probe.lastFrame);
@@ -274,6 +328,11 @@ export class C64RasterPanel extends C64PanelViewBase {
 
 export class C64SpritesPanel extends C64PanelViewBase {
   protected sectionTitle() { return t('panel.sprites.title'); }
+  protected toolbarActions() { return overlayToolbarActions(this.ctx); }
+  protected onToolbarAction(action: string) {
+    runOverlayToolbarAction(this.ctx, action);
+    this.refresh(true);
+  }
   protected renderSection(snap: C64Snapshot): HTMLElement {
     const s = this.section(t('panel.sprites.title'), 'hint.sprites');
     const readVic = (a: number) => this.ctx.provider.readMemory(a, 'vic');
