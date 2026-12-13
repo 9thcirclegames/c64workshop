@@ -1,0 +1,83 @@
+{
+  // Task per lanciare lo stack C64 Workshop (target Make -> task action),
+  // anche quando la cartella del repo è aperta come singola root (senza .code-workspace).
+  // "🚀 up" parte automaticamente all'apertura della cartella (runOn: folderOpen).
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "🚀 up",
+      "detail": "Avvia lo stack Docker Compose (web IDE :8000 + tool server :3009)",
+      "type": "shell",
+      "command": "make up",
+      "problemMatcher": [],
+      "runOptions": { "runOn": "folderOpen" },
+      "presentation": { "reveal": "always", "panel": "shared", "clear": true }
+    },
+    {
+      "label": "🛑 down",
+      "detail": "Ferma e rimuove i container dello stack",
+      "type": "shell",
+      "command": "make down",
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "shared", "clear": true }
+    },
+    {
+      "label": "♻️ restart",
+      "detail": "Riavvia lo stack Docker Compose",
+      "type": "shell",
+      "command": "make restart",
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "shared", "clear": true }
+    },
+    {
+      "label": "📜 logs",
+      "detail": "Segue i log dei container (web + server)",
+      "type": "shell",
+      "command": "make logs",
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": false }
+    },
+    {
+      "label": "📊 ps",
+      "detail": "Mostra lo stato dei container",
+      "type": "shell",
+      "command": "make ps",
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "shared", "clear": true }
+    },
+    {
+      "label": "🔨 build",
+      "detail": "Build completa della piattaforma",
+      "type": "shell",
+      "command": "make build",
+      "problemMatcher": [],
+      "group": { "kind": "build", "isDefault": true },
+      "presentation": { "reveal": "always", "panel": "shared", "clear": true }
+    },
+    {
+      "label": "🔍 typecheck",
+      "detail": "Controllo dei tipi TypeScript",
+      "type": "shell",
+      "command": "make typecheck",
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "shared", "clear": true }
+    },
+    {
+      "label": "🧪 test",
+      "detail": "Suite di test completa (Mocha)",
+      "type": "shell",
+      "command": "make test",
+      "problemMatcher": [],
+      "group": { "kind": "test", "isDefault": true },
+      "presentation": { "reveal": "always", "panel": "shared", "clear": true }
+    },
+    {
+      "label": "🧹 clean",
+      "detail": "Rimuove gli artefatti generati (gen/, tmp/dist/, server-root/)",
+      "type": "shell",
+      "command": "make clean",
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "shared", "clear": true }
+    }
+  ]
+}

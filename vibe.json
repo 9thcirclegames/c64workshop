@@ -1,0 +1,65 @@
+{
+  "name": "c64workshop",
+  "description": "C64 Workshop — manifest dei task per l'harness (Vibe/Unified Harness): ogni target Make è mappato su un'azione lanciabile, per avviare e gestire lo stack Docker Compose (web IDE su :8000 + tool server su :3009).",
+  "stack": {
+    "up": "make up",
+    "down": "make down",
+    "restart": "make restart",
+    "logs": "make logs",
+    "ps": "make ps"
+  },
+  "scripts": {
+    "up": {
+      "command": "make up",
+      "description": "Avvia lo stack Docker Compose (web IDE :8000 + tool server :3009)"
+    },
+    "dev": {
+      "command": "make dev",
+      "description": "Alias di 'up' sullo host (avvia lo stack)"
+    },
+    "down": {
+      "command": "make down",
+      "description": "Ferma e rimuove i container dello stack"
+    },
+    "restart": {
+      "command": "make restart",
+      "description": "Riavvia lo stack Docker Compose"
+    },
+    "logs": {
+      "command": "make logs",
+      "description": "Segue i log dei container (web + server)"
+    },
+    "ps": {
+      "command": "make ps",
+      "description": "Mostra lo stato dei container"
+    },
+    "build": {
+      "command": "make build",
+      "description": "Build completa della piattaforma"
+    },
+    "test": {
+      "command": "make test",
+      "description": "Suite di test completa (Mocha)"
+    },
+    "test-cli": {
+      "command": "make test-cli",
+      "description": "Test della CLI 8bws"
+    },
+    "test-platforms": {
+      "command": "make test-platforms",
+      "description": "Test di emulazione C64"
+    },
+    "test-worker": {
+      "command": "make test-worker",
+      "description": "Test delle toolchain nel worker"
+    },
+    "typecheck": {
+      "command": "make typecheck",
+      "description": "Controllo dei tipi TypeScript"
+    },
+    "clean": {
+      "command": "make clean",
+      "description": "Rimuove gli artefatti generati"
+    }
+  }
+}

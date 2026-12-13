@@ -7,6 +7,9 @@
     "up": {
       "command": "make up"
     },
+    "dev": {
+      "command": "make dev"
+    },
     "down": {
       "command": "make down"
     },

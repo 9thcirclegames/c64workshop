@@ -81,7 +81,8 @@
         "detail": "Avvia lo stack Docker Compose (web IDE :8000 + tool server :3009)",
         "type": "shell",
         "command": "make up",
-        "problemMatcher": []
+        "problemMatcher": [],
+        "runOptions": { "runOn": "folderOpen" }
       },
       {
         "label": "🛑 down",
