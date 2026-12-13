@@ -1769,7 +1769,9 @@ export class CharmapEditor extends PixNode {
     // here (topbar / tools | canvas | vertical thumbnail accordion) and
     // makeEditable() only fills in the canvas+palette+status and the buttons
     var aeditor = newDiv(adual, "asset_editor");
-    var pixtop = newDiv(aeditor, 'pix_topbar panel-subheader'); // [c64lp] same standard secondary toolbar as the IDE/sonde panels
+    // [c64lp] hidden holder of the sprite editor's secondary toolbar: it is
+    // moved into the shared slot (#panel_tools_bar) when this view is active
+    var pixtop = newDiv(aeditor, 'pix_topbar');
     var pixbody = newDiv(aeditor, 'pix_body');
     var pixtools = newDiv(pixbody, 'pix_tools');
     var pixcanvascol = newDiv(pixbody, 'pix_canvascol');
@@ -2261,7 +2263,6 @@ class PixEditor extends Viewer {
     const cm = leftnode as CharmapEditor;
     const topbar = cm.pixTopbar, toolscol = cm.pixTools, canvascol = cm.pixCanvascol;
     topbar.empty();
-    topbar.append($('<span class="subheader-label">Sprite</span>')); // [c64lp] standard panel toolbar label
     toolscol.empty();
     canvascol.empty();
     this.canvascol = canvascol;

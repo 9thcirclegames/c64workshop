@@ -166,10 +166,6 @@ export abstract class C64PanelViewBase implements ProjectView {
       if (addr) { e.preventDefault(); this.ctx.hooks.openMemory(parseInt(addr.dataset.c64addr!, 10)); return; }
       const pc = t.closest('[data-c64pc]') as HTMLElement | null;
       if (pc) { e.preventDefault(); this.ctx.hooks.openPC(parseInt(pc.dataset.c64pc!, 10)); return; }
-      // [c64lp] toolbar actions are delegated too: the ~8/s re-render replaces
-      // nodes, so a click must not depend on a per-node listener
-      const act = t.closest('[data-c64action]') as HTMLElement | null;
-      if (act) { e.preventDefault(); this.onToolbarAction(act.dataset.c64action!); return; }
     });
     this.render(this.ctx.provider.snapshot());
     this.startLoop();
@@ -212,34 +208,57 @@ export abstract class C64PanelViewBase implements ProjectView {
 
   tick(): void { }
 
-  /** [c64lp] pertinent commands of this panel, shown in its standard toolbar */
+  /** [c64lp] pertinent commands of this panel, shown in the shared secondary
+   *  toolbar slot (same position and look as the IDE editor bar) */
   protected toolbarActions(): PanelToolbarAction[] { return []; }
   protected onToolbarAction(_action: string): void { }
+  private slotButtons = new Map<string, HTMLButtonElement>();
+
+  panelToolbarLabel(): string { return this.sectionTitle(); }
+
+  /** [c64lp] build this panel's commands into the shared slot host. The host
+   *  outlives the ~8/s re-render, so buttons get direct listeners and their
+   *  pressed state is re-synced by render(). */
+  buildPanelToolbar(host: HTMLElement): void {
+    this.slotButtons.clear();
+    const cap = this.ctx.provider.capabilities;
+    host.appendChild(el('span', 'c64lp-plat', cap.platform));
+    for (const a of this.toolbarActions()) {
+      const b = el('button', 'btn', a.label) as HTMLButtonElement;
+      b.type = 'button';
+      if (a.title) b.title = a.title;
+      b.setAttribute('aria-pressed', a.pressed ? 'true' : 'false');
+      if (a.pressed) b.classList.add('is-active');
+      b.addEventListener('click', () => {
+        this.onToolbarAction(a.action);
+        this.refresh(true);
+      });
+      this.slotButtons.set(a.action, b);
+      host.appendChild(b);
+    }
+  }
 
   private render(snap: C64Snapshot): void {
     if (!this.root) return;
     const cap = this.ctx.provider.capabilities;
     this.root.replaceChildren();
-    // [c64lp] every panel opens with the SAME standard secondary toolbar as
-    // the IDE editor bar and the sprite editor pix_topbar: localized title as
-    // the label, platform as a muted chip, then this panel's actions
-    const head = el('div', 'c64lp-head panel-subheader');
-    head.appendChild(el('span', 'subheader-label', this.sectionTitle()));
-    head.appendChild(el('span', 'c64lp-plat', cap.platform));
-    for (const a of this.toolbarActions()) {
-      const b = el('button', 'c64lp-btn', a.label) as HTMLButtonElement;
-      b.type = 'button';
-      b.dataset.c64action = a.action;
-      if (a.title) b.title = a.title;
-      b.setAttribute('aria-pressed', a.pressed ? 'true' : 'false');
-      if (a.pressed) b.classList.add('is-active');
-      head.appendChild(b);
-    }
-    this.root.appendChild(head);
-    if (!cap.rewind) head.appendChild(el('div', 'c64lp-capwarn', t('cap.rewind.off')));
-    if (!cap.probe) head.appendChild(el('div', 'c64lp-capwarn', t('cap.probe.off')));
-    if (!cap.rasterPos) head.appendChild(el('div', 'c64lp-capwarn', t('cap.raster.off')));
+    // [c64lp] the panel title + actions live in the shared secondary toolbar
+    // slot (see buildPanelToolbar); here only the capability warnings remain
+    if (!cap.rewind) this.root.appendChild(el('div', 'c64lp-capwarn', t('cap.rewind.off')));
+    if (!cap.probe) this.root.appendChild(el('div', 'c64lp-capwarn', t('cap.probe.off')));
+    if (!cap.rasterPos) this.root.appendChild(el('div', 'c64lp-capwarn', t('cap.raster.off')));
     this.root.appendChild(this.renderSection(snap));
+    this.syncSlotButtons();
+  }
+
+  /** keep the shared-slot buttons in step with the panel state */
+  private syncSlotButtons(): void {
+    for (const a of this.toolbarActions()) {
+      const b = this.slotButtons.get(a.action);
+      if (!b) continue;
+      b.setAttribute('aria-pressed', a.pressed ? 'true' : 'false');
+      b.classList.toggle('is-active', Boolean(a.pressed));
+    }
   }
 
   protected section(title: string, hintKey?: string): HTMLElement {

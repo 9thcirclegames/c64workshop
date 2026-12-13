@@ -5,7 +5,7 @@ import { FileData } from "../../common/workertypes";
 import * as pixed from "../pixeleditor";
 import { current_project, platform_id, projectWindows } from "../ui";
 import { Shortcut } from "../shortcutbar";
-import { newDiv, ProjectView } from "./baseviews";
+import { newDiv, ProjectView, PanelToolbarProvider } from "./baseviews";
 
 // Lazy mousetrap require: mousetrap references `document` at module load time,
 // which crashes in Node-based tests (window is polyfilled, document is not).
@@ -13,7 +13,7 @@ function getMousetrap() {
     return require('mousetrap');
 }
 
-export class AssetEditorView implements ProjectView, pixed.EditorContext {
+export class AssetEditorView implements ProjectView, pixed.EditorContext, PanelToolbarProvider {
   maindiv: JQuery;
   cureditordiv: JQuery;
   cureditelem: JQuery;
@@ -153,6 +153,22 @@ export class AssetEditorView implements ProjectView, pixed.EditorContext {
     }
     this.cureditnode = node;
     this.updateHashForSelection(div);
+    // [c64lp] the shared secondary toolbar slot shows the holder of the node we
+    // just switched to (the slot is refilled by syncNavigationState in ui.ts)
+    if (typeof window !== 'undefined')
+      window.dispatchEvent(new CustomEvent('c64lp:panel-toolbar-dirty'));
+  }
+
+  // [c64lp] PanelToolbarProvider: the sprite editor's edit commands live in
+  // the shared secondary toolbar slot. The pixel editor keeps a hidden holder
+  // (pixTopbar) parked in the gray panel; the slot just moves it in.
+  panelToolbarLabel(): string {
+    return 'Sprite';
+  }
+  buildPanelToolbar(host: HTMLElement) {
+    const node: any = this.cureditnode;
+    const holder = node && node.pixTopbar ? (node.pixTopbar[0] as HTMLElement) : null;
+    if (holder) host.appendChild(holder);
   }
 
   updateHashForSelection(div: JQuery) {

@@ -55,57 +55,16 @@ body {
 #controls_top .workspace-subheader { /* primary toolbar: view-switching buttons */
   border-top: 1px solid var(--ide-border);
 }
-.workspace-subheader[hidden] { display: none !important; } /* [c64lp] secondary bar is contextual to the active editor content */
-/* [c64lp] ONE shared presentation for every panel's internal secondary toolbar:
-   the IDE editor bar (#ide_subheader), the sprite editor pix_topbar and the
-   sonde panel heads (c64lp-head) all render as the same dark bar, with the
-   same label, height, pills and button states */
-.panel-subheader {
-  position: relative;
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  min-height: 39px;
-  padding: 5px 10px;
-  background: var(--ide-panel);
-  border-bottom: 1px solid var(--ide-border);
-}
-.panel-subheader .btn,
-.panel-subheader .c64lp-btn {
-  min-height: 30px;
-  margin: 0;
-  padding: 5px 8px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--ide-text);
-  box-shadow: none;
-  font-size: 12px;
-}
-.panel-subheader .btn:hover,
-.panel-subheader .c64lp-btn:hover { background: var(--ide-hover); color: var(--9cs-white); }
-.panel-subheader .btn.active,
-.panel-subheader .c64lp-btn.is-active,
-.panel-subheader .tool-icon-btn.is-active {
-  background: rgba(229, 27, 35, 0.2) !important;
-  border-color: var(--ide-accent) !important;
-  color: var(--9cs-white) !important;
-}
-.panel-subheader .btn_group { padding: 2px; margin-left: 0; }
-/* sprite editor: the standard bar is flush with the top of the gray panel */
-.asset_editor > .pix_topbar.panel-subheader {
-  width: calc(100% + 32px);
-  margin: -16px -16px 8px;
-  border-radius: 15px 15px 0 0;
-}
-/* sonde panels: the standard bar is flush with the top of the panel column */
-.c64lp-panels > .c64lp-head.panel-subheader {
-  width: calc(100% + 16px);
-  margin: -8px -8px 8px;
-}
-.panel-subheader .c64lp-plat {
+.workspace-subheader[hidden] { display: none !important; } /* [c64lp] secondary bar is contextual to the active panel */
+/* [c64lp] the secondary toolbar is ONE shared slot in the workspace body with
+   the same position and look for every panel (the IDE editor bar model):
+   #ide_tools_bar holds the source-editor controls, #panel_tools_bar holds the
+   active panel's pertinent commands (sprite editor, sonde panels, ...) */
+.tools-bar[hidden] { display: none !important; }
+/* the sprite editor's toolbar holder parks hidden in the gray panel; it is
+   moved into #panel_tools_bar while the asset editor is the active view */
+.asset_editor > .pix_topbar { display: none; }
+.workspace-subheader .c64lp-plat {
   margin-left: auto;
   color: var(--ide-muted);
   font-size: 11px;
@@ -1808,7 +1767,7 @@ body.is-resizing-bottom-panel .bottom-panel-resizer {
 }
 
 @media (max-width: 860px) {
-  .workspace-header, .workspace-subheader, .panel-subheader { padding: 4px 8px; }
+  .workspace-header, .workspace-subheader { padding: 4px 8px; }
   .sidebar-browse { min-width: 44px; height: 44px; }
   .ide-brand { padding-right: 8px; }
   .ide-brand-text small { display: none; }

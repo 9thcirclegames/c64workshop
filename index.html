@@ -189,10 +189,13 @@ body {
     <div id="explorerTree" class="explorer-container"></div>
   </div>
   <div id="workspace">
-    <!-- [c64lp] SECONDARY toolbar: only commands internal to the editor body (line numbers, asm/cycles gutter, indentation) -->
-    <div class="workspace-subheader ide-subheader panel-subheader" id="ide_subheader" aria-label="Editor tools">
-     <span class="subheader-label">Editor</span>
+    <!-- [c64lp] SECONDARY toolbar: ONE shared slot for every panel's contextual commands.
+         Editor content gets the IDE text controls; each tool view provides its own
+         label + pertinent commands (sprite editor, sonde panels, debug views) -->
+    <div class="workspace-subheader ide-subheader" id="ide_subheader" aria-label="Panel tools">
+     <span class="subheader-label" id="subheader_label">Editor</span>
      <div id="ide_tools_bar" class="tools-bar" role="toolbar" aria-label="Editor and source text tools"></div>
+     <div id="panel_tools_bar" class="tools-bar" role="toolbar" aria-label="Active panel tools"></div>
     </div><!-- ide-subheader -->
     <div id="workspace_main"></div>
     <div id="workspace_bottom"></div>

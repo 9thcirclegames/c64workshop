@@ -32,6 +32,15 @@ export interface ProjectView {
     getShortcuts?(): Shortcut[];  // context-sensitive shortcuts for the bottom bar
 };
 
+/** [c64lp] A view that supplies the content of the shared SECONDARY toolbar:
+ *  one bar inside the workspace body (modeled on the IDE editor bar) whose
+ *  position and look are the same for every panel — each panel only provides
+ *  its own label and its own pertinent commands. */
+export interface PanelToolbarProvider {
+    panelToolbarLabel(): string;
+    buildPanelToolbar(host: HTMLElement): void;
+}
+
 // detect mobile (https://stackoverflow.com/questions/3514784/what-is-the-best-way-to-detect-a-mobile-device)
 export var isMobileDevice = typeof window !== "undefined" && Boolean(window.matchMedia && window.matchMedia("only screen and (max-width: 760px)").matches);
 

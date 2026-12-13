@@ -68,7 +68,7 @@ import { searchService } from "./search/service";
 import { AssetEditorView } from "./views/asseteditor";
 import { ArtifactsView, downloadArtifactEntry, generateDefaultWorkspaceJson } from "./views/artifactsview";
 import { BottomPanelProblem, BottomPanelView } from "./views/bottompanel";
-import { isMobileDevice, ProjectView } from "./views/baseviews";
+import { isMobileDevice, ProjectView, PanelToolbarProvider } from "./views/baseviews";
 import { AddressHeatMapView, BinaryFileView, BreakpointsView, MemoryMapView, MemoryView, ProbeLogView, ProbeSymbolView, RasterStackMapView, ScanlineIOView, VRAMMemoryView } from "./views/debugviews";
 import { SpdView } from "./views/spdview"; // [c64lp] SpritePad .spd preview/export
 // [c64lp] Wave 2B: C64 panels disaggregated into the Probes menu (c64lp/panels/ui.ts)
@@ -763,11 +763,39 @@ function syncNavigationState() {
   if (!toolsBar) return;
 
   const isFileOrHeader = !activeId.startsWith('#') || activeId.startsWith('#headerview/');
-  // [c64lp] the secondary toolbar is contextual: it only exists for the source
-  // editor content (line numbers / asm-cycles gutter / indentation), never for
-  // sonde, sprite editor, disasm or other tool views
+  // [c64lp] the secondary toolbar is ONE shared slot in the workspace body with
+  // the same position and look for every panel (modeled on the IDE editor bar):
+  // source editor -> IDE text controls; a PanelToolbarProvider view (sprite
+  // editor, sonde panels) -> its label + pertinent commands; any other tool
+  // view (#disasm, #memory, ...) -> the standard bar with its name
   const ideSubheader = document.getElementById('ide_subheader');
-  if (ideSubheader) ideSubheader.hidden = !isFileOrHeader;
+  const ideToolsBar = document.getElementById('ide_tools_bar');
+  const panelToolsBar = document.getElementById('panel_tools_bar');
+  const slotLabel = document.getElementById('subheader_label');
+  if (ideSubheader && ideToolsBar && panelToolsBar) {
+    const activeView = projectWindows ? (projectWindows.activewnd as unknown as PanelToolbarProvider | null) : null;
+    const provider = activeView && typeof activeView.buildPanelToolbar === 'function' ? activeView : null;
+    if (provider) {
+      if (slotLabel) slotLabel.textContent = provider.panelToolbarLabel();
+      panelToolsBar.replaceChildren();
+      provider.buildPanelToolbar(panelToolsBar);
+      ideToolsBar.hidden = true;
+      panelToolsBar.hidden = false;
+      ideSubheader.hidden = false;
+    } else if (isFileOrHeader) {
+      if (slotLabel) slotLabel.textContent = 'Editor';
+      ideToolsBar.hidden = false;
+      panelToolsBar.hidden = true;
+      ideSubheader.hidden = false;
+    } else if (activeId.startsWith('#')) {
+      if (slotLabel) slotLabel.textContent = viewTip(activeId.split('/')[0]).title;
+      ideToolsBar.hidden = true;
+      panelToolsBar.hidden = true;
+      ideSubheader.hidden = false;
+    } else {
+      ideSubheader.hidden = true;
+    }
+  }
   toolsBar.querySelectorAll<HTMLButtonElement>('button[data-tool-id]').forEach((btn) => {
     const toolId = btn.dataset.toolId;
     let active = false;
@@ -1238,6 +1266,9 @@ function setupToolsBar() {
 
   syncRightPaneDomVisibility();
   syncNavigationState();
+  // [c64lp] a panel whose toolbar holder changed while it is the active view
+  // (e.g. the sprite editor switching to another asset) asks for a slot refill
+  window.addEventListener('c64lp:panel-toolbar-dirty', () => syncNavigationState());
 }
 
 export function refreshWindowList() {

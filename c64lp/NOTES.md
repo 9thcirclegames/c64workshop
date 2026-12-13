@@ -541,3 +541,15 @@ npm test: 1142 passing / 0 failing.
   delegation). Raster e Sprites espongono il toggle overlay (i18n panel.action.overlay),
   sincronizzato con platform.c64lpOverlayOn e col pulsante #c64lp_overlay_toggle
   (callback C64PanelContext.overlayToggle).
+- La toolbar secondaria è UNO slot condiviso nel body (#ide_subheader con label
+  #subheader_label + #ide_tools_bar + #panel_tools_bar), stessa posizione e
+  stile per ogni pannello (modello = barra IDE). syncNavigationState sceglie il
+  contenuto: editor sorgente -> controlli IDE; view PanelToolbarProvider
+  (interfaccia in baseviews.ts) -> label + comandi pertinenti della view;
+  qualsiasi altra vista tool (#disasm, #memory, ...) -> barra standard col
+  titolo da viewTip(). Lo sprite editor NON ha più la toolbar nel canvas grigio:
+  pixTopbar è un holder nascosto parcheggiato nel pannello e spostato nello slot
+  dalla AssetEditorView (evento c64lp:panel-toolbar-dirty al cambio asset).
+  I pannelli sonde implementano PanelToolbarProvider (buildPanelToolbar con
+  listener diretti + sync stati in render; titolo = label, chip piattaforma,
+  azioni pertinenti tipo toggle overlay).
