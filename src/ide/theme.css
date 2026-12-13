@@ -47,9 +47,10 @@ body {
 .workspace-header { min-height: 46px; }
 .workspace-subheader {
   position: relative;
+  flex: 0 0 auto; /* [c64lp] secondary toolbar bar inside the #workspace body, above #workspace_main */
   min-height: 39px;
   background: var(--ide-panel);
-  border-top: 1px solid var(--ide-border);
+  border-bottom: 1px solid var(--ide-border);
 }
 .ide-brand {
   display: inline-flex;

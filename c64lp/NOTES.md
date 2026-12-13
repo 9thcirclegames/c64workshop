@@ -518,3 +518,10 @@ npm test: 1142 passing / 0 failing.
 - Blocco **Cerca** (tools-group-search): solo la lente (mod+shift+f),
   immediately left of the right-pane block (margin-left:auto of util).
 - Blocco **right pane** (tools-group-util) invariato a fondo dx.
+- La barra degli strumenti tematica (#tools_bar in .workspace-subheader) è ora una
+  sub-bar DENTRO il body del workspace (#workspace, sopra #workspace_main), non più
+  nello header top (#controls_top). CSS: flex:0 0 auto + border-bottom.
+- Harness/IDE: paseo.json aggiunge lo script "dev" (make dev); nuovo vibe.json con
+  la stessa mappa target make -> action; .vscode/tasks.json (tracciato via !.vscode/tasks.json
+  in .gitignore) + task "🚀 up" con runOn:folderOpen in c64workshop.code-workspace per
+  avviare lo stack all'apertura del workspace.

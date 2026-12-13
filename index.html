@@ -148,11 +148,6 @@ body {
     </ul>
   </span>
   </div><!-- workspace-header -->
-
-  <div class="workspace-subheader" aria-label="IDE tools">
-   <span class="subheader-label">Tools</span>
-   <div id="tools_bar" class="tools-bar" role="toolbar" aria-label="Analysis and editing tools"></div>
-  </div><!-- workspace-subheader -->
  </div><!-- controls_dynamic -->
 </div><!-- controls_top -->
 
@@ -188,6 +183,11 @@ body {
     <div id="explorerTree" class="explorer-container"></div>
   </div>
   <div id="workspace">
+    <!-- [c64lp] secondary toolbar bar inside the workspace body (like the sprite editor's internal toolbar) -->
+    <div class="workspace-subheader" aria-label="IDE tools">
+     <span class="subheader-label">Tools</span>
+     <div id="tools_bar" class="tools-bar" role="toolbar" aria-label="Analysis and editing tools"></div>
+    </div><!-- workspace-subheader -->
     <div id="workspace_main"></div>
     <div id="workspace_bottom"></div>
   </div>
